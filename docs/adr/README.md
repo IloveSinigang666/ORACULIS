@@ -11,6 +11,7 @@ Lightweight ADRs: each records the context, decision, and consequences of a sign
 | [ADR-005](ADR-005-onnx-only-inference.md) | ONNX Runtime-only inference (no shipped PyTorch) | Accepted |
 | [ADR-006](ADR-006-maplibre-globe-over-cesium.md) | MapLibre GL JS (2D + globe) over CesiumJS | Accepted |
 | [ADR-007](ADR-007-mjpeg-first-streaming.md) | MJPEG-first live view (WebRTC/MediaMTX additive later) | Accepted |
+| [ADR-008](ADR-008-fallback-first-ai.md) | Fallback-first AI engine (Ollama optional) | Accepted |
 
 ## Template
 

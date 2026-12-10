@@ -6,6 +6,7 @@ import logging
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import SessionDep
@@ -22,6 +23,11 @@ router = APIRouter(prefix="/events", tags=["events"])
 
 STREAM_KEEPALIVE_SECONDS = 15
 STREAM_HISTORY = 50
+
+
+class FeedbackRequest(BaseModel):
+    useful: bool
+    note: str | None = None
 
 
 def _apply_filters(stmt, event_type: str | None, severity: str | None, since: str | None, bbox: str | None):
@@ -128,3 +134,29 @@ async def get_event(event_id: str, session: SessionDep) -> EventOut:
     if event is None:
         raise HTTPException(status_code=404, detail="Event not found")
     return EventOut.model_validate(event)
+
+
+@router.post("/{event_id}/feedback")
+async def event_feedback(event_id: str, payload: FeedbackRequest, session: SessionDep) -> dict:
+    """Analyst feedback for false-positive evaluation (feature #80)."""
+    import uuid as uuid_module
+
+    from fastapi import HTTPException
+
+    from app.models.report import EventFeedback
+
+    try:
+        event_uuid = uuid_module.UUID(event_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid event id") from exc
+
+    event = (
+        await session.execute(select(Event).where(Event.id == event_uuid))
+    ).scalar_one_or_none()
+    if event is None:
+        raise HTTPException(status_code=404, detail="Event not found")
+
+    feedback = EventFeedback(event_id=event_uuid, useful=payload.useful, note=payload.note)
+    session.add(feedback)
+    await session.commit()
+    return {"event_id": event_id, "useful": payload.useful}

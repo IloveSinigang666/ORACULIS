@@ -1,13 +1,20 @@
-"""APScheduler registration: one interval job per feed collector + maintenance."""
+"""APScheduler registration: feed collectors, maintenance, and AI jobs."""
 
 import logging
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from app.core.config import settings
 from app.modules.feeds.base import FeedCollector
 from app.modules.feeds.earthquakes import EarthquakeFeed
 from app.modules.feeds.flights import FlightFeed
 from app.modules.feeds.weather import WeatherFeed
+from app.workers.ai_jobs import (
+    job_anomaly_scan,
+    job_correlation_scan,
+    job_embed_backfill,
+    job_reliability,
+)
 from app.workers.maintenance import run_maintenance
 
 logger = logging.getLogger(__name__)
@@ -58,5 +65,54 @@ def create_scheduler() -> AsyncIOScheduler:
         coalesce=True,
     )
     logger.info("Scheduled maintenance every 1800s")
+
+    # Phase 3 — AI background jobs
+    scheduler.add_job(
+        job_embed_backfill,
+        trigger="interval",
+        seconds=settings.embed_backfill_interval,
+        id="ai:embed-backfill",
+        name="Semantic embedding backfill",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=60,
+    )
+    scheduler.add_job(
+        job_anomaly_scan,
+        trigger="interval",
+        seconds=settings.anomaly_interval,
+        id="ai:anomaly-scan",
+        name="Anomaly detection scan",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=300,
+    )
+    scheduler.add_job(
+        job_correlation_scan,
+        trigger="interval",
+        seconds=settings.correlation_interval,
+        id="ai:correlation-scan",
+        name="Cross-source correlation scan",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=600,
+    )
+    scheduler.add_job(
+        job_reliability,
+        trigger="interval",
+        seconds=settings.reliability_interval,
+        id="ai:reliability",
+        name="Source reliability recompute",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=60,
+    )
+    logger.info(
+        "Scheduled AI jobs: embed-backfill %ds, anomaly %ds, correlation %ds, reliability %ds",
+        settings.embed_backfill_interval,
+        settings.anomaly_interval,
+        settings.correlation_interval,
+        settings.reliability_interval,
+    )
 
     return scheduler

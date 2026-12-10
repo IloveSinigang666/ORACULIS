@@ -91,7 +91,32 @@ async def create_first_superuser() -> None:
 
 async def run_startup_seeds() -> None:
     ensure_sqlite_dir()
+    await _migrate_columns()
     async with SessionLocal() as session:
         await seed_defaults(session)
         await session.commit()
     await create_first_superuser()
+
+
+async def _migrate_columns() -> None:
+    """Lightweight column migrations for pre-existing databases.
+
+    create_all() only creates missing *tables*; new columns on existing tables
+    need explicit ALTERs. Idempotent via PRAGMA table_info.
+    """
+    from sqlalchemy import text
+
+    needed = {
+        "sources": [("reliability", "REAL NOT NULL DEFAULT 0.7")],
+    }
+    async with SessionLocal() as session:
+        for table, columns in needed.items():
+            rows = (await session.execute(text(f"PRAGMA table_info({table})"))).all()
+            existing = {row[1] for row in rows}
+            if not existing:
+                continue  # table does not exist yet; create_all handles it
+            for column_name, ddl in columns:
+                if column_name not in existing:
+                    await session.execute(text(f"ALTER TABLE {table} ADD COLUMN {column_name} {ddl}"))
+                    logger.info("Migrated: added %s.%s", table, column_name)
+        await session.commit()

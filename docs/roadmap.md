@@ -6,7 +6,7 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 |---|---|---|---|---|
 | **1. Foundation** | Repo scaffold (uv + pnpm), core event bus, SQLite + FTS5 schema, fastapi-users auth, dashboard shell (MapLibre + SSE feed), 3 feeds (quakes, weather, flights) on APScheduler, alerts basics | ~25 | Live map with real-time events from 3 public sources, Dockerized | ✅ **Done (backend verified; UI visual check pending)** |
 | **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | 🚧 **In progress** — core pipeline E2E verified; MediaMTX/WebRTC + remaining CV features next |
-| **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ⬜ |
+| **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ✅ **Done** — E2E verified with llama3.2:1b; multimodal/video deferred |
 | **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | ⬜ |
 | **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ⬜ |
 | **6. Investigation + Data/Security + Admin** | Cases, graphs (Cytoscape), evidence, RBAC/audit (#136–137), exports, retention, Litestream backups, ntfy notifications, system monitoring (Grafana optional), plugin/module mgmt | ~55 | Full platform per spec, offline-capable, one-command deploy | ⬜ |
@@ -42,6 +42,20 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] 22/22 tests · E2E: synthetic-video motion events, dead-RTSP offline alert, MJPEG streaming
 - [ ] Visual check: webcam feed with real YOLO boxes on this machine
 - [ ] MediaMTX integration (restream + WebRTC low-latency view) — remaining Phase 2 scope
+
+### Phase 3 additions
+
+- [x] Ollama client (chat + embeddings) with availability probe and cached state
+- [x] NL search: LLM intent parsing → regex fallback → FTS5 → sqlite-vec semantic KNN merge
+- [x] Automated summaries (LLM + template fallback)
+- [x] Intelligence reports: LLM/template generation, report store, .md export (#134 partial)
+- [x] Dashboard assistant: chat with live platform context + fallback stats answer
+- [x] Anomaly detection: 7-day per-type hourly z-score baselines, scheduled + on-demand
+- [x] Cross-source correlation: geo+time union-find groups, persisted as events
+- [x] Source reliability scoring (#84) + event confidence (#79) + feedback API (#80)
+- [x] AI page: Assistant / Search / Reports tabs, reliability panel, engine badges
+- [x] 45/45 tests · E2E with live Ollama: LLM search intent, summaries, chat, report+export,
+      semantic search (embeddings backfilled), correlation group persisted
 
 ## Deferred upgrades (adopt only when needed)
 

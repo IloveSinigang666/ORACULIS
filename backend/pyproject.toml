@@ -23,6 +23,8 @@ dependencies = [
     "opencv-python>=4.10",
     "numpy>=1.26",
     "onnxruntime>=1.19",
+    # Phase 3: semantic search (AI engine)
+    "sqlite-vec>=0.1.6",
 ]
 
 [project.optional-dependencies]

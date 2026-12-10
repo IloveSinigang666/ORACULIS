@@ -98,6 +98,51 @@ export interface CameraCreatePayload {
   privacy_masks?: PrivacyMask[]
 }
 
+// AI Engine (Phase 3)
+export interface AIStatus {
+  ollama_available: boolean
+  base_url: string
+  chat_model: string
+  embed_model: string
+  semantic_search: boolean
+  engine: string
+}
+
+export interface AISearchResponse {
+  engine: string
+  filters: Record<string, unknown>
+  fts_used: boolean
+  semantic_used: boolean
+  total: number
+  items: EventItem[]
+  semantic_items: EventItem[]
+}
+
+export interface AISummaryResponse {
+  engine: string
+  summary: string
+  stats: Record<string, unknown>
+}
+
+export interface ReportInfo {
+  id: string
+  title: string
+  engine: string
+  event_count: number
+  created_at: string
+  content_md?: string
+}
+
+export interface AIChatResponse {
+  engine: string
+  message: string
+}
+
+export interface ReliabilityInfo {
+  formula: string
+  sources: Record<string, { score: number; consecutive_failures: number; events_24h: number }>
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`GET ${url} -> ${response.status}`)
@@ -143,4 +188,29 @@ export const api = {
   deleteCamera: (id: string) => sendJson<{ deleted: boolean }>('DELETE', `/api/v1/cameras/${id}`),
   startCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/start`),
   stopCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/stop`),
+
+  // AI engine (Phase 3)
+  aiStatus: () => getJson<AIStatus>('/api/v1/ai/status'),
+  aiSearch: (query: string, limit = 20) =>
+    sendJson<AISearchResponse>('POST', '/api/v1/ai/search', { query, limit }),
+  aiSummarize: (sinceHours = 24, type?: string) =>
+    sendJson<AISummaryResponse>('POST', '/api/v1/ai/summarize', {
+      since_hours: sinceHours,
+      type: type ?? null,
+    }),
+  aiGenerateReport: (title: string | null, sinceHours = 24) =>
+    sendJson<{ id: string; title: string; engine: string; event_count: number }>(
+      'POST',
+      '/api/v1/ai/report',
+      { title, since_hours: sinceHours },
+    ),
+  aiReports: () => getJson<ReportInfo[]>('/api/v1/ai/reports'),
+  aiReport: (id: string) => getJson<ReportInfo>(`/api/v1/ai/reports/${id}`),
+  aiChat: (messages: { role: string; content: string }[]) =>
+    sendJson<AIChatResponse>('POST', '/api/v1/ai/chat', { messages }),
+  aiReliability: () => getJson<ReliabilityInfo>('/api/v1/ai/reliability'),
+  aiAnalyzeAnomalies: () =>
+    sendJson<{ anomalies: unknown[]; persisted: number }>('POST', '/api/v1/ai/analyze/anomalies'),
+  aiAnalyzeCorrelations: () =>
+    sendJson<{ groups: unknown[]; persisted: number }>('POST', '/api/v1/ai/analyze/correlations'),
 }

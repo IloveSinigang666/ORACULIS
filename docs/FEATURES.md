@@ -104,22 +104,22 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 69 | Local large language model integration | 3 | ⬜ Ollama |
-| 70 | Natural language search | 3 | ⬜ sqlite-vec semantic search |
-| 71 | Automated event summaries | 3 | ⬜ |
-| 72 | Image understanding | 3 | ⬜ |
+| 69 | Local large language model integration | 3 | ✅ Ollama client (llama3.2 + nomic-embed-text), fallback-first |
+| 70 | Natural language search | 3 | ✅ LLM intent + regex fallback + FTS5 + sqlite-vec KNN (E2E verified) |
+| 71 | Automated event summaries | 3 | ✅ LLM + template fallback (E2E verified) |
+| 72 | Image understanding | 3 | ⬜ multimodal model (llava) later |
 | 73 | Video scene summarization | 3 | ⬜ |
-| 74 | Intelligence report generation | 3 | ⬜ |
-| 75 | Event classification | 3 | ⬜ |
-| 76 | Anomaly detection | 3 | ⬜ |
+| 74 | Intelligence report generation | 3 | ✅ LLM + template, stored reports + .md export (E2E verified) |
+| 75 | Event classification | 3 | ⬜ severity/type scale exists; LLM tagging later |
+| 76 | Anomaly detection | 3 | ✅ z-score baselines (7-day, per-type hourly) + scheduled scans |
 | 77 | Multimodal analysis | 3 | ⬜ |
-| 78 | Cross-source event correlation | 3 | ⬜ |
-| 79 | Confidence scoring | 3 | ⬜ |
-| 80 | False-positive evaluation | 3 | ⬜ |
-| 81 | Context-aware recommendations | 3 | ⬜ |
-| 82 | Historical pattern recognition | 3 | ⬜ DuckDB analytics (deferred list) |
-| 83 | AI-powered dashboard assistant | 3 | ⬜ WebSocket chat |
-| 84 | Source reliability assessment | 3 | ⬜ |
+| 78 | Cross-source event correlation | 3 | ✅ geo+time union-find grouping (E2E verified, persisted) |
+| 79 | Confidence scoring | 3 | ✅ effective = event.confidence x source reliability |
+| 80 | False-positive evaluation | 3 | 🚧 event feedback API (#80) — weighting in prompts pending |
+| 81 | Context-aware recommendations | 3 | 🚧 context-grounded chat answers (report recommendations section) |
+| 82 | Historical pattern recognition | 3 | 🚧 7-day hourly baselines power anomaly detection; DuckDB later |
+| 83 | AI-powered dashboard assistant | 3 | ✅ chat UI with live platform context (E2E verified) |
+| 84 | Source reliability assessment | 3 | ✅ health-derived scores, scheduled recompute, UI panel (E2E verified) |
 
 ## Module 7 — Cyber Intelligence (16)
 
@@ -183,7 +183,7 @@ Legend:
 | # | Feature | Phase | Status |
 |---|---|---|---|
 | 127 | Local database | 1 | ✅ SQLite (WAL) + SQLAlchemy 2 + Alembic |
-| 128 | Full-text search | 1 | 🚧 FTS5 virtual table + sync triggers (API in Phase 3) |
+| 128 | Full-text search | 1 | ✅ FTS5 index + sync triggers + search API (#70) |
 | 129 | Historical event storage | 1 | ✅ events store with universal schema (verified) |
 | 130 | Data normalization | 1 | ✅ feed normalizers produce unified Event schema |
 | 131 | Duplicate detection | 1 | 🚧 dedup_key unique index + collector-side filtering |

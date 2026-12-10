@@ -47,6 +47,19 @@ class Settings(BaseSettings):
     transient_event_ttl_minutes: int = 120
     retention_days: int = 30
 
+    # --- AI engine (Phase 3) ---
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_chat_model: str = "llama3.2:1b"
+    ollama_embed_model: str = "nomic-embed-text"
+    # Background AI job intervals (seconds)
+    anomaly_interval: int = 3600
+    correlation_interval: int = 21600
+    reliability_interval: int = 600
+    embed_backfill_interval: int = 60
+    # Correlation window: events within this distance (km) and time delta (min)
+    correlation_distance_km: float = 200.0
+    correlation_time_minutes: int = 360
+
     @property
     def opensky_bbox_tuple(self) -> tuple[float, float, float, float]:
         parts = [float(p) for p in self.opensky_bbox.split(",")]

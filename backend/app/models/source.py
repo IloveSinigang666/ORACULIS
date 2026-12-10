@@ -28,4 +28,7 @@ class Source(Base):
     last_error_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     consecutive_failures: Mapped[int] = mapped_column(Integer, default=0)
 
+    # Source reliability score 0..1 (feature #84), recomputed periodically
+    reliability: Mapped[float] = mapped_column(default=0.7)
+
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

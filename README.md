@@ -15,7 +15,7 @@ ORACULIS aggregates **public and authorized data sources** (earthquakes, weather
 
 Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), local AI (Ollama), local video (MediaMTX + FFmpeg). No paid services, no API keys required for the core feeds.
 
-## Current features (Phases 1–2)
+## Current features (Phases 1–3)
 
 | Area | Status |
 |---|---|
@@ -35,8 +35,12 @@ Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), loc
 | **YOLO11 object detection** (ONNX Runtime, no PyTorch) + IoU tracking | ✅ |
 | **Privacy masking** applied at ingest, before AI/storage see pixels | ✅ |
 | Camera offline/online alerts, event snapshots | ✅ |
+| **Local LLM** (Ollama): chat, intent parsing, summaries, reports — fallback-first (works without Ollama) | ✅ |
+| **Natural-language search**: LLM intent + regex + FTS5 + **semantic search** (sqlite-vec) | ✅ |
+| **Anomaly detection** (z-score baselines) + **cross-source correlation** (geo+time) | ✅ |
+| **Source reliability scoring** + event confidence + analyst feedback | ✅ |
 
-Upcoming: MediaMTX restream + WebRTC low-latency view, segmentation/OCR, local AI engine (Ollama), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
+Upcoming: MediaMTX restream + WebRTC low-latency view, segmentation/OCR, image understanding (multimodal), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Tech stack
 
@@ -89,6 +93,19 @@ uv run python scripts/make_test_video.py    # writes data/test-video.mp4
 ```
 
 Add your webcam (device index `0`), an authorized RTSP URL, or a video file on the **Cameras** page. Per camera: motion detection toggle, YOLO toggle + event classes, motion cooldown, target FPS, and privacy-mask rectangles (normalized 0–1, blacked out before any processing/storage).
+
+### AI engine (Phase 3)
+
+The platform upgrades itself when [Ollama](https://ollama.com) is running locally (port 11434). Recommended models:
+
+```powershell
+ollama pull llama3.2:1b      # chat / intent parsing / summaries / reports (~1.3 GB)
+ollama pull nomic-embed-text # semantic search embeddings (~274 MB)
+```
+
+Without Ollama, everything still works via deterministic fallbacks (regex NL parsing, template summaries/reports, stats-based chat) — see [ADR-008](docs/adr/ADR-008-fallback-first-ai.md). Configure via `ORACULIS_OLLAMA_*` settings in `backend/.env.example`.
+
+AI page: **Assistant** (context-grounded chat) · **Search** (NL → filters + full-text + semantic) · **Reports** (generate, view, export .md).
 
 ### Frontend
 
