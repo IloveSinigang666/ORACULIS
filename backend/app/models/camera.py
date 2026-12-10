@@ -9,7 +9,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.time import utcnow
 from app.db.base import Base
 
-CAMERA_TYPES = ("webcam", "rtsp", "file")
+# ORACULIS only supports public/world camera sources (public RTSP streams,
+# video files of public feeds). No personal-hardware (webcam) capture.
+CAMERA_TYPES = ("rtsp", "file", "world")
 CAMERA_STATUSES = ("online", "offline", "error", "stopped")
 
 
@@ -59,13 +61,9 @@ class Camera(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     @property
-    def source_ref(self) -> str | int:
-        """Connection target: device index for webcams, URI/path otherwise."""
-        if self.camera_type == "webcam":
-            try:
-                return int(self.source)
-            except ValueError:
-                return 0
+    def source_ref(self) -> str:
+        """Connection target: URI or file path (world cameras never touch
+        personal capture hardware)."""
         return self.source
 
     def masks(self) -> list[dict[str, float]]:

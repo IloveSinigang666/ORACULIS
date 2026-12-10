@@ -299,10 +299,9 @@ class CameraWorker:
     def _open_capture(self):
         camera = self.camera
         try:
-            if camera.camera_type == "rtsp":
-                cap = cv2.VideoCapture(camera.source)
-            else:
-                cap = cv2.VideoCapture(camera.source_ref)
+            # World cameras only: network streams and files. No personal
+            # capture hardware is ever opened.
+            cap = cv2.VideoCapture(camera.source_ref)
             if not cap.isOpened():
                 cap.release()
                 return None

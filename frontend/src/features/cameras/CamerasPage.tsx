@@ -49,9 +49,9 @@ export function CamerasPage() {
           <div className="mt-16 text-center">
             <p className="text-sm text-slate-400">No cameras registered yet.</p>
             <p className="mx-auto mt-2 max-w-md text-xs text-slate-600">
-              Add your webcam (device index, e.g. <code className="text-slate-500">0</code>), an
-              authorized RTSP URL, or a video file. Motion detection, YOLO11 object detection, and
-              privacy masking are configured per camera.
+              Add a <strong>public world camera</strong> (public RTSP/HTTP stream URL) or a video
+              file. ORACULIS never accesses personal capture hardware — no webcams. Motion
+              detection, YOLO11 detection, and privacy masking are configured per camera.
             </p>
           </div>
         )}
@@ -106,16 +106,16 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
           onChange={(e) => set('camera_type', e.target.value)}
           className="input"
         >
-          <option value="webcam">webcam</option>
+          <option value="world">world (public feed)</option>
           <option value="rtsp">rtsp</option>
           <option value="file">file</option>
         </select>
       </Field>
-      <Field label={form.camera_type === 'webcam' ? 'Device index' : 'Source (URL / path)'}>
+      <Field label="Source (public stream URL / path)">
         <input
           value={form.source}
           onChange={(e) => set('source', e.target.value)}
-          placeholder={form.camera_type === 'webcam' ? '0' : 'rtsp://...'}
+          placeholder="rtsp://... or https://..."
           className="input"
         />
       </Field>

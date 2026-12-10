@@ -32,8 +32,8 @@ class CameraBase(BaseModel):
     @field_validator("camera_type")
     @classmethod
     def _check_type(cls, v: str) -> str:
-        if v not in ("webcam", "rtsp", "file"):
-            raise ValueError("camera_type must be webcam, rtsp or file")
+        if v not in ("world", "rtsp", "file"):
+            raise ValueError("camera_type must be world, rtsp or file (no personal-hardware capture)")
         return v
 
 
