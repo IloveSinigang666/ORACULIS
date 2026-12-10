@@ -21,7 +21,7 @@ export function AppShell() {
   return (
     <div className="flex h-full">
       {/* Sidebar */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-[#0a1020]">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-800 bg-[#1b1b1b]">
         <div className="flex items-center gap-2 border-b border-slate-800 px-4 py-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/20 text-lg">
             <span className="text-sky-400">&#9678;</span>

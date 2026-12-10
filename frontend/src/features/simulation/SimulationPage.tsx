@@ -82,7 +82,7 @@ export function SimulationPage() {
             <div
               key={scenario.id}
               className={`rounded-xl border p-4 ${
-                scenario.running ? 'border-sky-500/50 bg-sky-500/5' : 'border-slate-800 bg-[#0a1020]'
+                scenario.running ? 'border-sky-500/50 bg-sky-500/5' : 'border-slate-800 bg-[#1b1b1b]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -134,7 +134,7 @@ export function SimulationPage() {
         </div>
 
         {/* Scenario editor (#152) */}
-        <div className="mt-6 rounded-xl border border-slate-800 bg-[#0a1020] p-4">
+        <div className="mt-6 rounded-xl border border-slate-800 bg-[#1b1b1b] p-4">
           <h2 className="text-sm font-semibold text-slate-200">Scenario editor</h2>
           <p className="mt-1 text-xs text-slate-500">
             JSON script: timed steps, each publishing synthetic events (simulated=true). Step shape:{' '}

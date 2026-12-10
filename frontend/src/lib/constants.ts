@@ -9,7 +9,7 @@ export const SEVERITY_COLORS: Record<string, string> = {
   alert: '#f43f5e', // rose
 }
 
-export const CAMERA_COLOR = '#a78bfa' // violet
+export const CAMERA_COLOR = '#e5e5e5' // light grey — pops on the greyscale globe
 
 export function severityColor(severity: string): string {
   return SEVERITY_COLORS[severity] ?? '#64748b' // slate fallback

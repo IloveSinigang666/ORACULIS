@@ -15,11 +15,45 @@ const SEVERITY_WEIGHT: Record<string, number> = {
   critical: 1,
 }
 
-const CARTO_DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style.json'
-const CARTO_STREETS_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style.json'
 const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
 
-// Satellite basemap: Esri World Imagery (free raster tiles, Esri attribution).
+// Greyscale basemap family (Esri Canvas, free raster tiles with attribution).
+// Dark gray is the default: charcoal, not pitch black — matches the UI theme.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function esriGrayStyle(name: 'dark' | 'light'): any {
+  const variant = name === 'dark' ? 'Dark' : 'Light'
+  return {
+    version: 8,
+    name: `oraculis-${variant.toLowerCase()}-gray`,
+    sources: {
+      base: {
+        type: 'raster',
+        tiles: [
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+        ],
+        tileSize: 256,
+        maxzoom: 16,
+        attribution: 'Esri, HERE, Garmin, FAO, NOAA, USGS',
+      },
+      labels: {
+        type: 'raster',
+        tiles: [
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+        ],
+        tileSize: 256,
+        maxzoom: 16,
+      },
+    },
+    layers: [
+      { id: 'esri-gray-base', type: 'raster', source: 'base' },
+      { id: 'esri-gray-labels', type: 'raster', source: 'labels' },
+    ],
+  }
+}
+
+// Satellite basemap: Esri World Imagery desaturated to greyscale (theme) —
+// raster-saturation -1 keeps it monochrome, brightness lifted so it is not
+// a black void at night.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const SATELLITE_STYLE: any = {
   version: 8,
@@ -34,13 +68,20 @@ const SATELLITE_STYLE: any = {
       attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
     },
   },
-  layers: [{ id: 'esri-satellite', type: 'raster', source: 'esri' }],
+  layers: [
+    {
+      id: 'esri-satellite',
+      type: 'raster',
+      source: 'esri',
+      paint: { 'raster-saturation': -1, 'raster-brightness-max': 1.05 },
+    },
+  ],
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const BASEMAPS: Record<string, any> = {
-  dark: CARTO_DARK_STYLE,
-  streets: CARTO_STREETS_STYLE,
+  grey: esriGrayStyle('dark'),
+  light: esriGrayStyle('light'),
   satellite: SATELLITE_STYLE,
 }
 
@@ -86,7 +127,7 @@ export function MapPanel() {
   const fallbackRef = useRef(false)
 
   const events = useEventsStore((s) => s.events)
-  const [basemap, setBasemap] = useState<'dark' | 'streets' | 'satellite'>('dark')
+  const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
   const [globe, setGlobe] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
 
@@ -105,7 +146,7 @@ export function MapPanel() {
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: CARTO_DARK_STYLE,
+      style: BASEMAPS.grey,
       center: [10, 25],
       zoom: 1.4,
       attributionControl: { compact: true },
@@ -139,7 +180,7 @@ export function MapPanel() {
           'circle-color': ['get', 'color'],
           'circle-opacity': 0.85,
           'circle-stroke-width': 1.5,
-          'circle-stroke-color': '#0f172a',
+          'circle-stroke-color': '#141414',
         },
       })
 
@@ -278,7 +319,7 @@ export function MapPanel() {
             'circle-color': ['get', 'color'],
             'circle-opacity': 0.85,
             'circle-stroke-width': 1.5,
-            'circle-stroke-color': '#0f172a',
+            'circle-stroke-color': '#141414',
           },
         })
       }
@@ -343,8 +384,8 @@ export function MapPanel() {
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Map toolbar (#2, #5, #43) */}
-      <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-2 py-1.5">
-        {(['dark', 'streets', 'satellite'] as const).map((name) => (
+      <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-2 py-1.5">
+        {(['grey', 'light', 'satellite'] as const).map((name) => (
           <button
             key={name}
             onClick={() => setBasemap(name)}
@@ -374,7 +415,7 @@ export function MapPanel() {
         </button>
       </div>
 
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-3 py-2">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2">
         <div className="mb-1 text-[10px] uppercase tracking-widest text-slate-500">Severity</div>
         <div className="flex items-center gap-3 text-[10px] text-slate-400">
           {Object.entries({

@@ -71,7 +71,7 @@ export function AIPage() {
         {tab === 'reports' && <ReportsPanel />}
 
         {reliability && (
-          <div className="absolute right-6 top-16 hidden w-72 rounded-xl border border-slate-800 bg-[#0a1020] p-3 xl:block">
+          <div className="absolute right-6 top-16 hidden w-72 rounded-xl border border-slate-800 bg-[#1b1b1b] p-3 xl:block">
             <div className="mb-2 text-[10px] uppercase tracking-widest text-slate-500">
               Source reliability (#84)
             </div>

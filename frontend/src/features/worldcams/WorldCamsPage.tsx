@@ -4,17 +4,84 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { api, type WorldcamFeature, type WorldcamStats } from '../../lib/api'
-import { CAMERA_COLOR } from '../../lib/constants'
 
-const CARTO_DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style.json'
 const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
+
+// Greyscale basemap family (Esri Canvas) — matches the UI theme: dark grey,
+// not pitch black. Satellite comes desaturated via raster-saturation.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function esriGrayStyle(name: 'dark' | 'light'): any {
+  const variant = name === 'dark' ? 'Dark' : 'Light'
+  return {
+    version: 8,
+    name: `oraculis-worldcams-${variant.toLowerCase()}-gray`,
+    sources: {
+      base: {
+        type: 'raster',
+        tiles: [
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+        ],
+        tileSize: 256,
+        maxzoom: 16,
+        attribution: 'Esri, HERE, Garmin, FAO, NOAA, USGS',
+      },
+      labels: {
+        type: 'raster',
+        tiles: [
+          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+        ],
+        tileSize: 256,
+        maxzoom: 16,
+      },
+    },
+    layers: [
+      { id: 'esri-gray-base', type: 'raster', source: 'base' },
+      { id: 'esri-gray-labels', type: 'raster', source: 'labels' },
+    ],
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SATELLITE_STYLE: any = {
+  version: 8,
+  name: 'oraculis-worldcams-satellite',
+  sources: {
+    esri: {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    },
+  },
+  layers: [
+    {
+      id: 'esri-satellite',
+      type: 'raster',
+      source: 'esri',
+      paint: { 'raster-saturation': -1, 'raster-brightness-max': 1.05 },
+    },
+  ],
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const BASEMAPS: Record<string, any> = {
+  grey: esriGrayStyle('dark'),
+  light: esriGrayStyle('light'),
+  satellite: SATELLITE_STYLE,
+}
 
 /** Globe bubbles stay dense worldwide; zoomed-in views load every cam in view. */
 const GLOBAL_LIMIT = 12000
 const BBOX_ZOOM_THRESHOLD = 4.5
 
-const CLUSTER_COLOR = '#0ea5e9' // sky — "camera bubble" look
-const CLUSTER_COLOR_DENSE = '#38bdf8'
+// Greyscale camera bubbles: light greys on the charcoal basemap —
+// tracked cams read as bright white points.
+const CLUSTER_COLOR = '#8f8f8f'
+const CLUSTER_COLOR_DENSE = '#c2c2c2'
+const CLUSTER_COLOR_TOP = '#e8e8e8'
+const POINT_STROKE = '#262626'
 
 function emptyFC(): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return { type: 'FeatureCollection', features: [] }
@@ -42,12 +109,12 @@ function addGlobeLayers(map: maplibregl.Map) {
         100,
         CLUSTER_COLOR_DENSE,
         750,
-        '#7dd3fc',
+        CLUSTER_COLOR_TOP,
       ],
       'circle-radius': ['step', ['get', 'point_count'], 14, 25, 19, 100, 26, 750, 34],
-      'circle-opacity': 0.82,
+      'circle-opacity': 0.85,
       'circle-stroke-width': 2,
-      'circle-stroke-color': '#082f49',
+      'circle-stroke-color': POINT_STROKE,
     },
   })
 
@@ -61,7 +128,7 @@ function addGlobeLayers(map: maplibregl.Map) {
       'text-font': ['DIN Off Pro Bold', 'Noto Sans Bold'],
       'text-size': 12,
     },
-    paint: { 'text-color': '#082f49' },
+    paint: { 'text-color': '#1a1a1a' },
   })
 
   map.addLayer({
@@ -71,10 +138,10 @@ function addGlobeLayers(map: maplibregl.Map) {
     filter: ['!', ['has', 'point_count']],
     paint: {
       'circle-radius': ['case', ['==', ['get', 'tr'], 1], 8, 4],
-      'circle-color': ['case', ['==', ['get', 'tr'], 1], CAMERA_COLOR, CLUSTER_COLOR_DENSE],
+      'circle-color': ['case', ['==', ['get', 'tr'], 1], '#ffffff', CLUSTER_COLOR_DENSE],
       'circle-opacity': 0.9,
       'circle-stroke-width': 1.5,
-      'circle-stroke-color': '#082f49',
+      'circle-stroke-color': POINT_STROKE,
     },
   })
 }
@@ -92,6 +159,9 @@ export function WorldCamsPage() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [liveOnly, setLiveOnly] = useState(true)
+  const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
+  const [selection, setSelection] = useState<WorldcamFeature[]>([])
+  const [trackProgress, setTrackProgress] = useState<{ done: number; total: number } | null>(null)
 
   const queryClient = useQueryClient()
 
@@ -142,7 +212,7 @@ export function WorldCamsPage() {
     if (!containerRef.current || mapRef.current) return
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: CARTO_DARK_STYLE,
+      style: BASEMAPS.grey,
       center: [10, 25],
       zoom: 1.6,
       attributionControl: { compact: true },
@@ -183,7 +253,18 @@ export function WorldCamsPage() {
         const feature = e.features?.[0]
         if (!feature) return
         const props = feature.properties as unknown as WorldcamFeature['properties']
-        setSelected({ ...feature, properties: props } as unknown as WorldcamFeature)
+        const cast = { ...feature, properties: props } as unknown as WorldcamFeature
+        // Shift-click = multi-select for the camera wall (Track all).
+        if (e.originalEvent instanceof MouseEvent && e.originalEvent.shiftKey) {
+          setSelection((prev) => {
+            const exists = prev.some((f) => f.properties.id === props.id)
+            return exists
+              ? prev.filter((f) => f.properties.id !== props.id)
+              : [...prev, cast]
+          })
+          return
+        }
+        setSelected(cast)
       })
 
       for (const layer of ['wc-clusters', 'wc-points']) {
@@ -195,14 +276,14 @@ export function WorldCamsPage() {
         })
       }
 
-      void fetchData(map)
+      void fetchDataRef.current(map)
     })
 
     let fetchTimer: ReturnType<typeof setTimeout> | null = null
     const scheduleFetch = () => {
       if (!readyRef.current) return
       if (fetchTimer) clearTimeout(fetchTimer)
-      fetchTimer = setTimeout(() => void fetchData(map), 500)
+      fetchTimer = setTimeout(() => void fetchDataRef.current(map), 500)
     }
     map.on('moveend', scheduleFetch)
 
@@ -229,22 +310,73 @@ export function WorldCamsPage() {
     void fetchData(map)
   }, [liveOnly, search, fetchData])
 
+  // Basemap switcher — rebuild the cluster layers after the style swap.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    map.setStyle(BASEMAPS[basemap])
+    map.once('styledata', () => {
+      readyRef.current = true
+      if (!map.getSource('worldcams')) {
+        addGlobeLayers(map)
+        ;(map.getSource('worldcams') as maplibregl.GeoJSONSource | undefined)?.setData(geoData)
+      }
+      try {
+        map.setProjection({ type: 'globe' })
+      } catch {
+        /* older MapLibre without globe */
+      }
+    })
+  }, [basemap, geoData])
+
   const invalidateCameras = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['cameras'] })
     void refetchStats()
-  }, [queryClient, refetchStats])
+    // Refresh the globe layer so tracked points flip to white immediately.
+    const map = mapRef.current
+    if (map && readyRef.current) void fetchData(map)
+  }, [queryClient, refetchStats, fetchData])
+
+  // Latest fetchData for callbacks registered once at init (no stale closures).
+  const fetchDataRef = useRef(fetchData)
+  fetchDataRef.current = fetchData
+
+  // Multi-select -> camera wall: sequentially register each selected cam.
+  const trackAll = useMutation({
+    mutationFn: async (cams: WorldcamFeature[]) => {
+      let ok = 0
+      let failed = 0
+      for (let i = 0; i < cams.length; i++) {
+        setTrackProgress({ done: i + 1, total: cams.length })
+        try {
+          await api.trackWorldcam(cams[i].properties.id)
+          ok += 1
+        } catch {
+          failed += 1
+        }
+      }
+      return { ok, failed }
+    },
+    onSuccess: ({ ok, failed }) => {
+      invalidateCameras()
+      setSelection([])
+      setTrackProgress(null)
+      if (failed > 0) console.warn(`Track all: ${ok} tracked, ${failed} failed`)
+    },
+    onError: () => setTrackProgress(null),
+  })
 
   return (
     <div className="relative h-full overflow-hidden rounded-xl border border-slate-800">
       <div ref={containerRef} className="h-full w-full" />
 
       {/* Toolbar: search + filters + sync */}
-      <div className="absolute left-3 top-3 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-2.5 py-2">
+      <div className="absolute left-3 top-3 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-2.5 py-2">
         <input
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search city or place…"
-          className="w-44 rounded border border-slate-700 bg-[#0a1020] px-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
+          className="w-44 rounded border border-slate-700 bg-[#1b1b1b] px-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
         />
         <button
           onClick={() => setLiveOnly((v) => !v)}
@@ -255,11 +387,50 @@ export function WorldCamsPage() {
           Active only
         </button>
         <span className="h-4 w-px bg-slate-700" />
+        {(['grey', 'light', 'satellite'] as const).map((name) => (
+          <button
+            key={name}
+            onClick={() => setBasemap(name)}
+            className={`rounded px-2 py-0.5 text-[10px] capitalize ${
+              basemap === name ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+        <span className="h-4 w-px bg-slate-700" />
         <SyncButton stats={stats} onDone={invalidateCameras} />
+        <span className="h-4 w-px bg-slate-700" />
+        <span className="text-[10px] text-slate-500">shift-click: multi-select</span>
       </div>
 
+      {/* Selection action bar (camera wall) */}
+      {selection.length > 0 && (
+        <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-slate-700 bg-[#1b1b1b]/95 px-3 py-2 shadow-xl">
+          <span className="text-xs text-slate-200">
+            {trackProgress
+              ? `Tracking ${trackProgress.done}/${trackProgress.total}…`
+              : `${selection.filter((f) => f.properties.tr !== 1).length} of ${selection.length} untracked`}
+          </span>
+          <button
+            onClick={() => trackAll.mutate(selection.filter((f) => f.properties.tr !== 1))}
+            disabled={trackAll.isPending}
+            className="rounded bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-900 hover:bg-white disabled:opacity-50"
+          >
+            Track all
+          </button>
+          <button
+            onClick={() => setSelection([])}
+            disabled={trackAll.isPending}
+            className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
       {/* Catalog counter */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-3 py-2 text-[10px] text-slate-400">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2 text-[10px] text-slate-400">
         <span className="font-semibold text-sky-300">{total.toLocaleString()}</span> cams on globe
         {stats && (
           <span className="ml-2 text-slate-500">
@@ -334,7 +505,7 @@ function CamPanel({
 
   const tracked = p.tr === 1
   return (
-    <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#0a1020]/95 shadow-xl">
+    <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
       {p.t ? (
         <img src={p.t} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
       ) : (

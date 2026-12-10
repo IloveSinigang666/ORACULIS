@@ -1,5 +1,52 @@
 @import 'tailwindcss';
 
+/*
+ * ORACULIS theme: greyscale ops-center.
+ *
+ * Dark, not pitch black — pure neutral greys (no blue/violet tint). Semantic
+ * colors (severity, live/offline, SIM badges) stay untouched for readability.
+ * These overrides remap the scales used across every component.
+ */
+@theme {
+  /* Neutral surfaces (was slate — removes the blue cast, lifts the floor) */
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f0f0f0;
+  --color-slate-200: #e5e5e5;
+  --color-slate-300: #d4d4d4;
+  --color-slate-400: #a3a3a3;
+  --color-slate-500: #7a7a7a;
+  --color-slate-600: #5c5c5c;
+  --color-slate-700: #404040;
+  --color-slate-800: #2e2e2e;
+  --color-slate-900: #212121;
+  --color-slate-950: #171717;
+
+  /* Accent (was sky) — light greys so active/selected states still pop */
+  --color-sky-50: #fafafa;
+  --color-sky-100: #f2f2f2;
+  --color-sky-200: #e8e8e8;
+  --color-sky-300: #dcdcdc;
+  --color-sky-400: #c6c6c6;
+  --color-sky-500: #a8a8a8;
+  --color-sky-600: #8a8a8a;
+  --color-sky-700: #6b6b6b;
+  --color-sky-800: #4d4d4d;
+  --color-sky-900: #383838;
+  --color-sky-950: #262626;
+
+  /* Cameras / tracked (was violet) — white-leaning grey markers */
+  --color-violet-50: #fafafa;
+  --color-violet-100: #f2f2f2;
+  --color-violet-200: #eaeaea;
+  --color-violet-300: #e0e0e0;
+  --color-violet-400: #cccccc;
+  --color-violet-500: #a8a8a8;
+  --color-violet-600: #8a8a8a;
+  --color-violet-700: #6b6b6b;
+  --color-violet-800: #4d4d4d;
+  --color-violet-900: #383838;
+}
+
 html,
 body,
 #root {
@@ -7,26 +54,26 @@ body,
 }
 
 body {
-  @apply bg-[#070b14] text-slate-200 antialiased;
+  @apply bg-[#161616] text-slate-200 antialiased;
 }
 
 .input {
   @apply w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200;
 }
 .input:focus {
-  @apply border-sky-500 outline-none;
+  @apply border-slate-400 outline-none;
 }
 
 /* Thin dark scrollbars for the ops-center look */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #1e293b transparent;
+  scrollbar-color: #2e2e2e transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: #2e2e2e;
   border-radius: 4px;
 }

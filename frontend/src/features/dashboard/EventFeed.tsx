@@ -15,7 +15,7 @@ export function EventFeed() {
   const snapshotLoaded = useEventsStore((s) => s.snapshotLoaded)
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#0a1020]">
+    <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#1b1b1b]">
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
         <h2 className="text-sm font-semibold text-slate-200">Intelligence Feed</h2>
         <span

@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 function Panel({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#0a1020]">
+    <div className="rounded-xl border border-slate-800 bg-[#1b1b1b]">
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
         <h2 className="text-sm font-semibold text-slate-200">{title}</h2>
         {actions}
@@ -301,7 +301,7 @@ export function AdminPage() {
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {cards.map((card) => (
-            <div key={card.label} className="rounded-lg border border-slate-800 bg-[#0a1020] px-4 py-3">
+            <div key={card.label} className="rounded-lg border border-slate-800 bg-[#1b1b1b] px-4 py-3">
               <div className="text-[10px] uppercase tracking-widest text-slate-500">{card.label}</div>
               <div className="mt-1 text-2xl font-semibold text-sky-400">{card.value}</div>
               <div className="text-[10px] text-slate-600">{card.sub}</div>

@@ -33,7 +33,7 @@ export function StatsBar() {
   return (
     <div className="grid grid-cols-2 gap-3 border-b border-slate-800 px-6 py-3 md:grid-cols-5">
       {cards.map((card) => (
-        <div key={card.label} className="rounded-lg border border-slate-800 bg-[#0a1020] px-4 py-2">
+        <div key={card.label} className="rounded-lg border border-slate-800 bg-[#1b1b1b] px-4 py-2">
           <div className="text-[10px] uppercase tracking-widest text-slate-500">{card.label}</div>
           <div className={`mt-0.5 text-xl font-semibold ${isError ? 'text-slate-600' : card.accent}`}>
             {card.value}

@@ -49,7 +49,7 @@ export function ChatPanel({ engine }: { engine?: string }) {
   }
 
   return (
-    <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#0a1020]">
+    <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#1b1b1b]">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
         {messages.length === 0 && (
           <div className="mt-10 text-center">

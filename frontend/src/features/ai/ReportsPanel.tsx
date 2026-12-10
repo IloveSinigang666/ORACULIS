@@ -27,7 +27,7 @@ export function ReportsPanel() {
   return (
     <div className="grid h-full grid-cols-1 gap-3 xl:grid-cols-3">
       {/* List + generate */}
-      <div className="flex min-h-0 flex-col rounded-xl border border-slate-800 bg-[#0a1020]">
+      <div className="flex min-h-0 flex-col rounded-xl border border-slate-800 bg-[#1b1b1b]">
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
           <h2 className="text-sm font-semibold text-slate-200">Intelligence Reports</h2>
           <button
@@ -76,7 +76,7 @@ export function ReportsPanel() {
       </div>
 
       {/* Viewer */}
-      <div className="flex min-h-0 flex-col rounded-xl border border-slate-800 bg-[#0a1020] xl:col-span-2">
+      <div className="flex min-h-0 flex-col rounded-xl border border-slate-800 bg-[#1b1b1b] xl:col-span-2">
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
           <h2 className="text-sm font-semibold text-slate-200">
             {selected ? selected.title : 'Report viewer'}

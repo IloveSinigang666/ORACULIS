@@ -109,7 +109,7 @@ export function CameraCard({ camera }: Props) {
     update.mutate({ privacy_masks: masks.filter((_, i) => i !== index) })
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#0a1020]">
+    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#1b1b1b]">
       {/* Live stream */}
       <div className="relative aspect-video bg-black">
         {camera.running ? (

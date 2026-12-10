@@ -91,7 +91,7 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
     setForm((f) => ({ ...f, [key]: value }))
 
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#0a1020] p-4 md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#1b1b1b] p-4 md:grid-cols-4">
       <Field label="Name">
         <input
           value={form.name}
