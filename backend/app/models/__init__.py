@@ -2,6 +2,7 @@
 
 from app.models.alert import Alert, AlertRule  # noqa: F401
 from app.models.camera import Camera  # noqa: F401
+from app.models.cyber import AuditLog, Case, CaseEvent, CaseNote, CyberAsset  # noqa: F401
 from app.models.event import TRANSIENT_EVENT_TYPES, Event  # noqa: F401
 from app.models.report import EventFeedback, Recording, Report  # noqa: F401
 from app.models.source import Source  # noqa: F401

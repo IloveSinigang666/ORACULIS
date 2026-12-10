@@ -40,6 +40,8 @@ class Settings(BaseSettings):
     feed_earthquake_interval: int = 60
     feed_weather_interval: int = 300
     feed_flight_interval: int = 900
+    feed_cve_interval: int = 3600
+    cyber_monitor_interval: int = 60
     # OpenSky aggregate bbox: lamin,lomin,lamax,lomax (default: Europe)
     opensky_bbox: str = "35,-10,60,30"
 

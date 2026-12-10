@@ -71,6 +71,31 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+# Audit logging middleware (#137): records every API request (best-effort).
+@app.middleware("http")
+async def audit_middleware(request, call_next):
+    response = await call_next(request)
+    try:
+        from app.db.session import SessionLocal
+        from app.models.cyber import AuditLog
+
+        path = request.url.path
+        if path.startswith(("/api/", "/auth")):
+            async with SessionLocal() as session:
+                session.add(
+                    AuditLog(
+                        method=request.method,
+                        path=path[:255],
+                        status_code=response.status_code,
+                        ip=(request.client.host if request.client else None),
+                    )
+                )
+                await session.commit()
+    except Exception:  # noqa: BLE001
+        pass  # audit must never break the request
+    return response
+
 app.include_router(api_router, prefix="/api/v1")
 
 # Auth: POST /auth/jwt/login, POST /auth/register, GET /users/me, ...

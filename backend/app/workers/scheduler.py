@@ -5,7 +5,9 @@ import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.core.config import settings
+from app.modules.cyber.monitor import run_monitor_cycle
 from app.modules.feeds.base import FeedCollector
+from app.modules.feeds.cve import CVEFeed
 from app.modules.feeds.earthquakes import EarthquakeFeed
 from app.modules.feeds.flights import FlightFeed
 from app.modules.feeds.weather import WeatherFeed
@@ -26,6 +28,7 @@ def build_collectors() -> list[FeedCollector]:
         EarthquakeFeed(),
         WeatherFeed(),
         FlightFeed(),
+        CVEFeed(),
     ]
 
 
@@ -106,6 +109,17 @@ def create_scheduler() -> AsyncIOScheduler:
         max_instances=1,
         coalesce=True,
         misfire_grace_time=60,
+    )
+    # Phase 5 — cyber asset monitoring (#88)
+    scheduler.add_job(
+        run_monitor_cycle,
+        trigger="interval",
+        seconds=settings.cyber_monitor_interval,
+        id="cyber:monitor",
+        name="Cyber asset availability monitor",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=30,
     )
     logger.info(
         "Scheduled AI jobs: embed-backfill %ds, anomaly %ds, correlation %ds, reliability %ds",

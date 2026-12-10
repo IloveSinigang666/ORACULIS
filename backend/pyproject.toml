@@ -25,6 +25,8 @@ dependencies = [
     "onnxruntime>=1.19",
     # Phase 3: semantic search (AI engine)
     "sqlite-vec>=0.1.6",
+    # Phase 6: system monitoring
+    "psutil>=6.0",
 ]
 
 [project.optional-dependencies]

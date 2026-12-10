@@ -5,14 +5,14 @@ import json
 import logging
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app.api.deps import SessionDep
 from app.core.constants import SEVERITIES
 from app.core.event_bus import bus
-from app.core.time import parse_iso, utcnow
+from app.core.time import iso_utc, parse_iso, utcnow
 from app.models.event import Event
 from app.modules.feeds.base import event_payload
 from app.schemas.event import EventList, EventOut
@@ -114,6 +114,55 @@ async def stream_events(request: Request, session: SessionDep) -> StreamingRespo
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },
+    )
+
+
+@router.get("/export")
+async def export_events(
+    session: SessionDep,
+    format: str = Query("json", pattern="^(json|csv)$"),
+    type: str | None = Query(None),
+    since_hours: int = Query(24, ge=1, le=720),
+) -> Response:
+    """JSON/CSV export of events (#134 partial). Must stay above /{event_id}."""
+    import csv
+    import io
+    from datetime import timedelta
+
+    since = utcnow() - timedelta(hours=since_hours)
+    stmt = select(Event).where(Event.occurred_at >= since)
+    if type:
+        stmt = stmt.where(Event.type.in_([t.strip() for t in type.split(",")]))
+    rows = (
+        await session.execute(stmt.order_by(Event.occurred_at.desc()).limit(5000))
+    ).scalars().all()
+
+    if format == "csv":
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["id", "type", "severity", "title", "description", "lat", "lon", "occurred_at", "source_key", "simulated"])
+        for e in rows:
+            writer.writerow([
+                str(e.id), e.type, e.severity, e.title, (e.description or "")[:200],
+                e.lat, e.lon, iso_utc(e.occurred_at), e.source_key, e.simulated,
+            ])
+        return Response(
+            content=buffer.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="events-{since_hours}h.csv"'},
+        )
+
+    from app.schemas.event import EventOut
+
+    payload = {
+        "exported_at": iso_utc(utcnow()),
+        "count": len(rows),
+        "items": [EventOut.model_validate(e).model_dump(mode="json") for e in rows],
+    }
+    return Response(
+        content=json.dumps(payload, indent=1),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="events-{since_hours}h.json"'},
     )
 
 
