@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom'
 
 import { AppShell } from './components/layout/AppShell'
 import { Placeholder } from './components/Placeholder'
+import { CamerasPage } from './features/cameras/CamerasPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { connectIntelligence } from './lib/sse'
 import { useEventsStore } from './stores/events'
@@ -26,7 +27,7 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
-        <Route path="/cameras" element={<Placeholder title="Cameras & Vision" phase="2" />} />
+        <Route path="/cameras" element={<CamerasPage />} />
         <Route path="/ai" element={<Placeholder title="AI Intelligence Engine" phase="3" />} />
         <Route path="/geoint" element={<Placeholder title="GEOINT & Simulation" phase="4" />} />
         <Route path="/cyber" element={<Placeholder title="Cyber Intelligence" phase="5" />} />

@@ -10,6 +10,7 @@ Lightweight ADRs: each records the context, decision, and consequences of a sign
 | [ADR-004](ADR-004-mediamtx-over-custom-go.md) | MediaMTX instead of a custom Go ingest service | Accepted |
 | [ADR-005](ADR-005-onnx-only-inference.md) | ONNX Runtime-only inference (no shipped PyTorch) | Accepted |
 | [ADR-006](ADR-006-maplibre-globe-over-cesium.md) | MapLibre GL JS (2D + globe) over CesiumJS | Accepted |
+| [ADR-007](ADR-007-mjpeg-first-streaming.md) | MJPEG-first live view (WebRTC/MediaMTX additive later) | Accepted |
 
 ## Template
 

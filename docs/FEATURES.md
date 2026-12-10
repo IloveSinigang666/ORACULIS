@@ -28,18 +28,18 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 13 | Object detection | 2 | ⬜ YOLO11 (ONNX) |
-| 14 | Object classification | 2 | ⬜ |
-| 15 | Motion detection | 2 | ⬜ |
-| 16 | Vehicle detection | 2 | ⬜ |
-| 17 | Object counting | 2 | ⬜ |
+| 13 | Object detection | 2 | 🚧 YOLO11n ONNX loaded + inference verified (1 Hz per camera) |
+| 14 | Object classification | 2 | 🚧 COCO-80 classes with per-camera event class filter |
+| 15 | Motion detection | 2 | ✅ MOG2 background subtraction (E2E verified) |
+| 16 | Vehicle detection | 2 | 🚧 default event classes: car/truck/bus/motorcycle |
+| 17 | Object counting | 2 | 🚧 per-frame class counts in detection events |
 | 18 | Crowd density analysis | 2 | ⬜ |
 | 19 | Object segmentation | 2 | ⬜ YOLO11-seg / FastSAM |
 | 20 | Scene recognition | 2 | ⬜ |
 | 21 | Image classification | 2 | ⬜ |
 | 22 | OCR | 2 | ⬜ PaddleOCR / RapidOCR |
 | 23 | Scene change detection | 2 | ⬜ |
-| 24 | Object tracking | 2 | ⬜ ByteTrack / BoT-SORT |
+| 24 | Object tracking | 2 | 🚧 IoU tracker with stable IDs (ByteTrack swap later) |
 | 25 | Camera obstruction detection | 2 | ⬜ |
 | 26 | Image enhancement | 2 | ⬜ |
 
@@ -47,20 +47,20 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 27 | Authorized IP camera integration | 2 | ⬜ MediaMTX + auth hook |
-| 28 | Local webcam integration | 2 | ⬜ |
-| 29 | RTSP stream support | 2 | ⬜ MediaMTX ingest |
-| 30 | Uploaded video analysis | 2 | ⬜ |
-| 31 | Multi-camera dashboard | 2 | ⬜ WebRTC grid |
-| 32 | Camera health monitoring | 2 | ⬜ |
-| 33 | Automatic reconnection | 2 | ⬜ |
-| 34 | Camera location mapping | 2 | ⬜ |
+| 27 | Authorized IP camera integration | 2 | 🚧 RTSP cameras via OpenCV/FFmpeg (MediaMTX restream later) |
+| 28 | Local webcam integration | 2 | 🚧 device-index capture (needs hardware check) |
+| 29 | RTSP stream support | 2 | ✅ FFmpeg-bounded RTSP ingest (dead-source E2E verified) |
+| 30 | Uploaded video analysis | 2 | 🚧 file cameras with looping (E2E verified) |
+| 31 | Multi-camera dashboard | 2 | 🚧 MJPEG grid UI |
+| 32 | Camera health monitoring | 2 | ✅ status + source health tracking (E2E verified) |
+| 33 | Automatic reconnection | 2 | ✅ retry loop with bounded FFmpeg timeouts (E2E verified) |
+| 34 | Camera location mapping | 2 | 🚧 lat/lon on cameras + violet map markers |
 | 35 | Video playback | 2 | ⬜ HLS/VOD |
-| 36 | Event-triggered recording | 2 | ⬜ |
-| 37 | Snapshot capture | 2 | ⬜ |
+| 36 | Event-triggered recording | 2 | ⬜ MediaMTX recording |
+| 37 | Snapshot capture | 2 | ✅ on-event snapshots + live snapshot API (E2E verified) |
 | 38 | Video quality monitoring | 2 | ⬜ |
 | 39 | Frame rate monitoring | 2 | ⬜ |
-| 40 | Automatic privacy masking | 2 | ⬜ per-camera toggle |
+| 40 | Automatic privacy masking | 2 | ✅ normalized rects applied at ingest (unit tested) |
 | 41 | Local video storage | 2 | ⬜ |
 
 ## Module 4 — Geospatial Intelligence / GEOINT (15)
@@ -147,9 +147,9 @@ Legend:
 | # | Feature | Phase | Status |
 |---|---|---|---|
 | 101 | Custom detection rules | 1 | ✅ AlertRule table + rules engine + seed rules |
-| 102 | Motion-based alerts | 2 | ⬜ |
+| 102 | Motion-based alerts | 2 | ✅ motion events + seeded rule (E2E verified) |
 | 103 | Environmental hazard alerts | 1 | ✅ severe-weather + quake rules seeded (fired on real M5.1) |
-| 104 | Camera offline alerts | 2 | ⬜ |
+| 104 | Camera offline alerts | 2 | ✅ offline events + seeded rule (E2E verified) |
 | 105 | Network anomaly alerts | 5 | ⬜ |
 | 106 | System health alerts | 6 | ⬜ |
 | 107 | Event severity classification | 1 | ✅ 5-level severity scale applied by collectors |

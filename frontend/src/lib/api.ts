@@ -53,6 +53,51 @@ export interface AlertInfo {
   created_at: string
 }
 
+export interface CameraInfo {
+  id: string
+  key: string
+  name: string
+  camera_type: 'webcam' | 'rtsp' | 'file'
+  source: string
+  location_name: string | null
+  lat: number | null
+  lon: number | null
+  enabled: boolean
+  status: string
+  last_frame_at: string | null
+  last_error: string | null
+  motion_enabled: boolean
+  detect_enabled: boolean
+  detection_classes: string[] | null
+  privacy_masks: { x: number; y: number; w: number; h: number }[] | null
+  motion_cooldown_sec: number
+  detection_interval_sec: number
+  target_fps: number
+  running: boolean
+}
+
+export interface PrivacyMask {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export interface CameraCreatePayload {
+  name: string
+  camera_type: string
+  source: string
+  lat?: number | null
+  lon?: number | null
+  enabled?: boolean
+  motion_enabled?: boolean
+  detect_enabled?: boolean
+  motion_cooldown_sec?: number
+  detection_interval_sec?: number
+  target_fps?: number
+  privacy_masks?: PrivacyMask[]
+}
+
 async function getJson<T>(url: string): Promise<T> {
   const response = await fetch(url)
   if (!response.ok) throw new Error(`GET ${url} -> ${response.status}`)
@@ -62,6 +107,16 @@ async function getJson<T>(url: string): Promise<T> {
 async function postJson<T>(url: string): Promise<T> {
   const response = await fetch(url, { method: 'POST' })
   if (!response.ok) throw new Error(`POST ${url} -> ${response.status}`)
+  return (await response.json()) as T
+}
+
+async function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+  if (!response.ok) throw new Error(`${method} ${url} -> ${response.status}`)
   return (await response.json()) as T
 }
 
@@ -78,4 +133,14 @@ export const api = {
   alerts: (acknowledged?: boolean) =>
     getJson<AlertInfo[]>(`/api/v1/alerts${acknowledged === undefined ? '' : `?acknowledged=${acknowledged}`}`),
   acknowledgeAlert: (id: string) => postJson<AlertInfo>(`/api/v1/alerts/${id}/acknowledge`),
+
+  // Cameras (Phase 2)
+  cameras: () => getJson<CameraInfo[]>('/api/v1/cameras'),
+  createCamera: (payload: CameraCreatePayload) =>
+    sendJson<CameraInfo>('POST', '/api/v1/cameras', payload),
+  updateCamera: (id: string, patch: Partial<CameraCreatePayload>) =>
+    sendJson<CameraInfo>('PATCH', `/api/v1/cameras/${id}`, patch),
+  deleteCamera: (id: string) => sendJson<{ deleted: boolean }>('DELETE', `/api/v1/cameras/${id}`),
+  startCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/start`),
+  stopCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/stop`),
 }

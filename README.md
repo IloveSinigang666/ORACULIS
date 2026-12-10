@@ -15,7 +15,7 @@ ORACULIS aggregates **public and authorized data sources** (earthquakes, weather
 
 Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), local AI (Ollama), local video (MediaMTX + FFmpeg). No paid services, no API keys required for the core feeds.
 
-## Current features (Phase 1)
+## Current features (Phases 1–2)
 
 | Area | Status |
 |---|---|
@@ -29,8 +29,14 @@ Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), loc
 | User auth (JWT, register/login) via fastapi-users | ✅ |
 | Dashboard: live map (MapLibre), event feed, system stats | ✅ |
 | Docker Compose deployment | ✅ |
+| **Camera manager**: webcam / RTSP / video-file sources, auto-reconnect, health tracking | ✅ |
+| **Live view**: annotated MJPEG streams in a multi-camera grid | ✅ |
+| **Motion detection** (MOG2) with debounce + per-camera cooldown | ✅ |
+| **YOLO11 object detection** (ONNX Runtime, no PyTorch) + IoU tracking | ✅ |
+| **Privacy masking** applied at ingest, before AI/storage see pixels | ✅ |
+| Camera offline/online alerts, event snapshots | ✅ |
 
-Upcoming phases: cameras + computer vision (MediaMTX/YOLO), local AI engine (Ollama), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
+Upcoming: MediaMTX restream + WebRTC low-latency view, segmentation/OCR, local AI engine (Ollama), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Tech stack
 
@@ -64,7 +70,25 @@ uv run uvicorn app.main:app --reload
 
 Backend runs at http://localhost:8000 — API docs at http://localhost:8000/docs
 
-First superuser (see `backend/.env.example`): `admin@oraculis.local` / `oraculis-admin`
+First superuser (see `backend/.env.example`): `admin@oraculis.app` / `oraculis-admin`
+
+### Vision engine (Phase 2)
+
+Download the YOLO11n ONNX model once (detection degrades gracefully without it — motion detection always works):
+
+```powershell
+cd backend
+uv run python scripts/download_model.py     # ~10 MB into backend/models/
+```
+
+Hardware-free test bench (synthetic video camera):
+
+```powershell
+uv run python scripts/make_test_video.py    # writes data/test-video.mp4
+# then add a camera in the UI: type "file", source "data/test-video.mp4"
+```
+
+Add your webcam (device index `0`), an authorized RTSP URL, or a video file on the **Cameras** page. Per camera: motion detection toggle, YOLO toggle + event classes, motion cooldown, target FPS, and privacy-mask rectangles (normalized 0–1, blacked out before any processing/storage).
 
 ### Frontend
 
@@ -84,6 +108,8 @@ Force an immediate feed run instead of waiting for the scheduler:
 curl -X POST http://localhost:8000/api/v1/sources/usgs/run
 curl http://localhost:8000/api/v1/events?limit=5
 ```
+
+Live camera stream: `GET /api/v1/cameras/{id}/stream.mjpg` (annotated MJPEG, opens in a browser).
 
 ## Quickstart (Docker)
 

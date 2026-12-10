@@ -5,7 +5,7 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 | Phase | Scope | Features | Exit criteria | Status |
 |---|---|---|---|---|
 | **1. Foundation** | Repo scaffold (uv + pnpm), core event bus, SQLite + FTS5 schema, fastapi-users auth, dashboard shell (MapLibre + SSE feed), 3 feeds (quakes, weather, flights) on APScheduler, alerts basics | ~25 | Live map with real-time events from 3 public sources, Dockerized | ✅ **Done (backend verified; UI visual check pending)** |
-| **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | ⬜ |
+| **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | 🚧 **In progress** — core pipeline E2E verified; MediaMTX/WebRTC + remaining CV features next |
 | **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ⬜ |
 | **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | ⬜ |
 | **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ⬜ |
@@ -28,6 +28,20 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
   - USGS: +215 events with dedup keys · Open-Meteo: +12 city observations · OpenSky: 2,540 aircraft aggregate
   - Rules engine fired on real M5.1 (Tonga) → alert stored + published
   - SSE snapshot + live stream verified · JWT login verified · `npm run build` passes · 3/3 pytest pass
+
+### Phase 2 additions
+
+- [x] Camera model + CRUD API + backing source rows
+- [x] Per-camera capture workers (webcam/RTSP/file) with auto-reconnect + bounded FFmpeg timeouts
+- [x] Privacy masking at ingest (feature #40) + mask editor UI
+- [x] Motion detection (MOG2) with debounce + per-camera cooldown
+- [x] YOLO11n ONNX detection (ONNX Runtime, no PyTorch) + IoU tracker + annotated MJPEG stream
+- [x] Camera offline/online events + alerts (feature #104)
+- [x] Snapshot capture (event snapshots + live API)
+- [x] Cameras page (live grid, form, controls) + camera map markers
+- [x] 22/22 tests · E2E: synthetic-video motion events, dead-RTSP offline alert, MJPEG streaming
+- [ ] Visual check: webcam feed with real YOLO boxes on this machine
+- [ ] MediaMTX integration (restream + WebRTC low-latency view) — remaining Phase 2 scope
 
 ## Deferred upgrades (adopt only when needed)
 

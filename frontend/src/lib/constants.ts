@@ -9,6 +9,8 @@ export const SEVERITY_COLORS: Record<string, string> = {
   alert: '#f43f5e', // rose
 }
 
+export const CAMERA_COLOR = '#a78bfa' // violet
+
 export function severityColor(severity: string): string {
   return SEVERITY_COLORS[severity] ?? '#64748b' // slate fallback
 }
@@ -18,6 +20,10 @@ export const EVENT_TYPE_LABELS: Record<string, string> = {
   weather: 'Weather',
   weather_observation: 'Weather obs',
   airspace_activity: 'Airspace',
+  motion: 'Motion',
+  object_detection: 'Objects',
+  camera_status: 'Camera',
+  camera_offline: 'Camera offline',
   alert: 'Alert',
 }
 

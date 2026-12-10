@@ -10,6 +10,13 @@ body {
   @apply bg-[#070b14] text-slate-200 antialiased;
 }
 
+.input {
+  @apply w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200;
+}
+.input:focus {
+  @apply border-sky-500 outline-none;
+}
+
 /* Thin dark scrollbars for the ops-center look */
 * {
   scrollbar-width: thin;

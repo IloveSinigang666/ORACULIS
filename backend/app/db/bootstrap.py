@@ -42,6 +42,9 @@ DEFAULT_RULES: list[dict] = [
     {"name": "Moderate+ earthquakes", "event_type": "earthquake", "min_severity": 2},
     {"name": "Severe weather conditions", "event_type": "weather", "min_severity": 2},
     {"name": "Critical events (any source)", "event_type": None, "min_severity": 4},
+    # Phase 2 — vision
+    {"name": "Motion detected", "event_type": "motion", "min_severity": 1},
+    {"name": "Camera offline", "event_type": "camera_offline", "min_severity": 2},
 ]
 
 

@@ -1,0 +1,5 @@
+# ONNX model weights live here (downloaded, not committed — see .gitignore).
+#
+#   uv run python scripts/download_model.py
+#
+# Expected: yolo11n.onnx (YOLO11n, COCO-80, 640x640 export)

@@ -21,6 +21,10 @@ data/
 *.db-wal
 *.db-shm
 
+# Model weights (downloaded, not committed)
+backend/models/*.onnx
+backend/models/*.pt
+
 # Node / frontend
 node_modules/
 frontend/dist/

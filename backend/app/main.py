@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.logging import setup_logging
 from app.db.bootstrap import run_startup_seeds
 from app.db.session import engine
+from app.modules.vision.manager import camera_manager
 from app.workers.scheduler import create_scheduler
 
 logger = logging.getLogger(__name__)
@@ -43,8 +44,12 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("Scheduler disabled (ORACULIS_START_SCHEDULER=false)")
 
+    # Phase 2: camera capture workers
+    await camera_manager.start()
+
     yield
 
+    await camera_manager.stop()
     if scheduler is not None:
         scheduler.shutdown(wait=False)
     await engine.dispose()
