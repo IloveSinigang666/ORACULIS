@@ -25,6 +25,13 @@ data/
 backend/models/*.onnx
 backend/models/*.pt
 
+# MediaMTX sidecar artifacts
+infra/mediamtx/mediamtx.exe
+infra/mediamtx/mediamtx.yml
+auto.crt
+auto.key
+recordings/
+
 # Node / frontend
 node_modules/
 frontend/dist/

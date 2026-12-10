@@ -4,8 +4,9 @@ import { useEventsStore } from '../../stores/events'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', phase: null },
-  { to: '/cameras', label: 'Cameras', phase: '2' },
-  { to: '/ai', label: 'AI Engine', phase: '3' },
+  { to: '/cameras', label: 'Cameras', phase: null },
+  { to: '/ai', label: 'AI Engine', phase: null },
+  { to: '/simulation', label: 'Simulation', phase: null },
   { to: '/geoint', label: 'GEOINT', phase: '4' },
   { to: '/cyber', label: 'Cyber', phase: '5' },
   { to: '/alerts', label: 'Alerts', phase: '1+' },

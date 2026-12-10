@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import maplibregl from 'maplibre-gl'
 import { useQuery } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -7,8 +7,42 @@ import { api, type CameraInfo, type EventItem } from '../../lib/api'
 import { CAMERA_COLOR, eventTypeLabel, severityColor } from '../../lib/constants'
 import { useEventsStore } from '../../stores/events'
 
+const SEVERITY_WEIGHT: Record<string, number> = {
+  info: 0.2,
+  minor: 0.4,
+  moderate: 0.6,
+  severe: 0.8,
+  critical: 1,
+}
+
 const CARTO_DARK_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style.json'
+const CARTO_STREETS_STYLE = 'https://basemaps.cartocdn.com/gl/voyager-gl-style.json'
 const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
+
+// Satellite basemap: Esri World Imagery (free raster tiles, Esri attribution).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const SATELLITE_STYLE: any = {
+  version: 8,
+  name: 'oraculis-satellite',
+  sources: {
+    esri: {
+      type: 'raster',
+      tiles: [
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      ],
+      tileSize: 256,
+      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    },
+  },
+  layers: [{ id: 'esri-satellite', type: 'raster', source: 'esri' }],
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const BASEMAPS: Record<string, any> = {
+  dark: CARTO_DARK_STYLE,
+  streets: CARTO_STREETS_STYLE,
+  satellite: SATELLITE_STYLE,
+}
 
 function camerasToGeoJSON(cameras: CameraInfo[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   const located = cameras.filter(
@@ -38,6 +72,7 @@ function toGeoJSON(events: EventItem[]): GeoJSON.FeatureCollection<GeoJSON.Point
         severity: e.severity,
         occurred_at: e.occurred_at,
         color: severityColor(e.severity),
+        weight: SEVERITY_WEIGHT[e.severity] ?? 0.2,
       },
       geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
     })),
@@ -51,6 +86,9 @@ export function MapPanel() {
   const fallbackRef = useRef(false)
 
   const events = useEventsStore((s) => s.events)
+  const [basemap, setBasemap] = useState<'dark' | 'streets' | 'satellite'>('dark')
+  const [globe, setGlobe] = useState(false)
+  const [heatmap, setHeatmap] = useState(false)
 
   const { data: cameras } = useQuery({
     queryKey: ['cameras'],
@@ -178,6 +216,23 @@ export function MapPanel() {
       ;(map.getSource('cameras') as maplibregl.GeoJSONSource).setData(
         camerasToGeoJSON(camerasRef.current),
       )
+
+      // Heatmap layer (#5) — hidden by default, toggled from the toolbar.
+      map.addLayer(
+        {
+          id: 'events-heatmap',
+          type: 'heatmap',
+          source: 'events',
+          layout: { visibility: 'none' },
+          paint: {
+            'heatmap-weight': ['interpolate', ['linear'], ['get', 'weight'], 0, 0.2, 4, 1],
+            'heatmap-intensity': 0.9,
+            'heatmap-radius': 30,
+            'heatmap-opacity': 0.7,
+          },
+        },
+        'events-circle',
+      )
     })
 
     return () => {
@@ -203,9 +258,122 @@ export function MapPanel() {
     source?.setData(camerasToGeoJSON(cameras))
   }, [cameras])
 
+  // Basemap switcher (#43, #46)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    map.setStyle(BASEMAPS[basemap])
+    // re-add our layers after style change
+    map.once('styledata', () => {
+      readyRef.current = true
+      if (!map.getSource('events')) map.addSource('events', { type: 'geojson', data: toGeoJSON(useEventsStore.getState().events) })
+      if (!map.getSource('cameras')) map.addSource('cameras', { type: 'geojson', data: camerasToGeoJSON(camerasRef.current) })
+      if (!map.getLayer('events-circle')) {
+        map.addLayer({
+          id: 'events-circle',
+          type: 'circle',
+          source: 'events',
+          paint: {
+            'circle-radius': 5,
+            'circle-color': ['get', 'color'],
+            'circle-opacity': 0.85,
+            'circle-stroke-width': 1.5,
+            'circle-stroke-color': '#0f172a',
+          },
+        })
+      }
+      if (!map.getLayer('cameras-circle')) {
+        map.addLayer({
+          id: 'cameras-circle',
+          type: 'circle',
+          source: 'cameras',
+          paint: {
+            'circle-radius': 7,
+            'circle-color': CAMERA_COLOR,
+            'circle-opacity': 0.9,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff',
+          },
+        })
+      }
+      if (!map.getLayer('events-heatmap')) {
+        map.addLayer(
+          {
+            id: 'events-heatmap',
+            type: 'heatmap',
+            source: 'events',
+            layout: { visibility: heatmap ? 'visible' : 'none' },
+            paint: {
+              'heatmap-weight': ['interpolate', ['linear'], ['get', 'weight'], 0, 0.2, 4, 1],
+              'heatmap-intensity': 0.9,
+              'heatmap-radius': 30,
+              'heatmap-opacity': 0.7,
+            },
+          },
+          'events-circle',
+        )
+      }
+    })
+  }, [basemap, heatmap])
+
+  // Globe projection toggle (#2)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    try {
+      ;(map as unknown as { setProjection: (p: { type: string }) => void }).setProjection({
+        type: globe ? 'globe' : 'mercator',
+      })
+    } catch {
+      // older MapLibre without globe support
+    }
+  }, [globe])
+
+  // Heatmap visibility toggle (#5)
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    if (map.getLayer('events-heatmap')) {
+      map.setLayoutProperty('events-heatmap', 'visibility', heatmap ? 'visible' : 'none')
+    }
+  }, [heatmap])
+
   return (
     <div className="relative h-full overflow-hidden rounded-xl border border-slate-800">
       <div ref={containerRef} className="h-full w-full" />
+
+      {/* Map toolbar (#2, #5, #43) */}
+      <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-2 py-1.5">
+        {(['dark', 'streets', 'satellite'] as const).map((name) => (
+          <button
+            key={name}
+            onClick={() => setBasemap(name)}
+            className={`rounded px-2 py-0.5 text-[10px] capitalize ${
+              basemap === name ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+        <span className="h-4 w-px bg-slate-700" />
+        <button
+          onClick={() => setGlobe((v) => !v)}
+          className={`rounded px-2 py-0.5 text-[10px] ${
+            globe ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Globe
+        </button>
+        <button
+          onClick={() => setHeatmap((v) => !v)}
+          className={`rounded px-2 py-0.5 text-[10px] ${
+            heatmap ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Heatmap
+        </button>
+      </div>
+
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#0a1020]/90 px-3 py-2">
         <div className="mb-1 text-[10px] uppercase tracking-widest text-slate-500">Severity</div>
         <div className="flex items-center gap-3 text-[10px] text-slate-400">

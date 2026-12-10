@@ -11,11 +11,11 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 1 | Interactive 2D world map | 1 | 🚧 MapLibre map with live markers |
-| 2 | Interactive 3D globe | 4 | ⬜ MapLibre v5 globe projection |
+| 1 | Interactive 2D world map | 1 | ✅ MapLibre map with live markers |
+| 2 | Interactive 3D globe | 4 | ✅ MapLibre v5 globe projection toggle |
 | 3 | Real-time intelligence feed | 1 | ✅ SSE stream (snapshot + live) + feed panel |
-| 4 | Geographic event visualization | 1 | 🚧 severity-colored markers + popups |
-| 5 | Environmental heatmaps | 4 | ⬜ deck.gl heatmap layer |
+| 4 | Geographic event visualization | 1 | ✅ severity-colored markers + popups |
+| 5 | Environmental heatmaps | 4 | ✅ built-in MapLibre heatmap layer (severity-weighted) |
 | 6 | Active camera locations | 2 | ⬜ |
 | 7 | Connected asset visualization | 4 | ⬜ |
 | 8 | Geographic clustering | 4 | ⬜ deck.gl cluster layer |
@@ -47,31 +47,31 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 27 | Authorized IP camera integration | 2 | 🚧 RTSP cameras via OpenCV/FFmpeg (MediaMTX restream later) |
-| 28 | Local webcam integration | 2 | 🚧 device-index capture (needs hardware check) |
+| 27 | Authorized IP camera integration | 2 | ✅ RTSP via OpenCV/FFmpeg + MediaMTX dynamic path sync (E2E verified) |
+| 28 | Local webcam integration | 2 | 🚧 device-index capture (needs hardware visual check) |
 | 29 | RTSP stream support | 2 | ✅ FFmpeg-bounded RTSP ingest (dead-source E2E verified) |
-| 30 | Uploaded video analysis | 2 | 🚧 file cameras with looping (E2E verified) |
-| 31 | Multi-camera dashboard | 2 | 🚧 MJPEG grid UI |
+| 30 | Uploaded video analysis | 2 | ✅ file cameras with looping (E2E verified) |
+| 31 | Multi-camera dashboard | 2 | ✅ MJPEG grid + WebRTC (WHEP) toggle |
 | 32 | Camera health monitoring | 2 | ✅ status + source health tracking (E2E verified) |
 | 33 | Automatic reconnection | 2 | ✅ retry loop with bounded FFmpeg timeouts (E2E verified) |
-| 34 | Camera location mapping | 2 | 🚧 lat/lon on cameras + violet map markers |
-| 35 | Video playback | 2 | ⬜ HLS/VOD |
-| 36 | Event-triggered recording | 2 | ⬜ MediaMTX recording |
+| 34 | Camera location mapping | 2 | ✅ lat/lon on cameras + violet map markers |
+| 35 | Video playback | 2 | ✅ in-browser clip playback; HLS via MediaMTX when enabled |
+| 36 | Event-triggered recording | 2 | ✅ ring-buffer pre/post clips on motion/detection/obstruction (E2E verified) |
 | 37 | Snapshot capture | 2 | ✅ on-event snapshots + live snapshot API (E2E verified) |
-| 38 | Video quality monitoring | 2 | ⬜ |
-| 39 | Frame rate monitoring | 2 | ⬜ |
+| 38 | Video quality monitoring | 2 | ✅ resolution + obstruction state in live stats (E2E verified) |
+| 39 | Frame rate monitoring | 2 | ✅ measured FPS in live stats (E2E: 9.3 vs target 10) |
 | 40 | Automatic privacy masking | 2 | ✅ normalized rects applied at ingest (unit tested) |
-| 41 | Local video storage | 2 | ⬜ |
+| 41 | Local video storage | 2 | ✅ data/recordings/<key>/ + recordings API + download (E2E verified) |
 
 ## Module 4 — Geospatial Intelligence / GEOINT (15)
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
 | 42 | Geographic coordinate visualization | 1 | 🚧 event lat/lon markers |
-| 43 | Satellite imagery layers | 4 | ⬜ |
+| 43 | Satellite imagery layers | 4 | ✅ Esri World Imagery basemap toggle (with attribution) |
 | 44 | Historical satellite imagery | 4 | ⬜ |
 | 45 | Terrain visualization | 4 | ⬜ CesiumJS only if needed (ADR-006) |
-| 46 | Street maps | 1 | 🚧 CARTO basemap |
+| 46 | Street maps | 1 | ✅ CARTO Voyager basemap toggle |
 | 47 | Building footprint visualization | 4 | ⬜ |
 | 48 | Geographic distance measurement | 4 | ⬜ |
 | 49 | Area measurement | 4 | ⬜ |
@@ -204,16 +204,16 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 143 | Simulated satellite feeds | 4 | ⬜ |
-| 144 | Synthetic camera networks | 4 | ⬜ |
-| 145 | Simulated global security incidents | 4 | ⬜ |
-| 146 | Virtual asset movement | 4 | ⬜ NumPy-vectorized trajectories |
-| 147 | Geographic event playback | 4 | ⬜ |
-| 148 | Simulated emergency scenarios | 4 | ⬜ |
-| 149 | Artificial intelligence demonstrations | 4 | ⬜ |
-| 150 | Synthetic intelligence generation | 4 | ⬜ |
-| 151 | Demonstration mode | 4 | ⬜ |
-| 152 | Scenario editor | 4 | ⬜ |
+| 143 | Simulated satellite feeds | 4 | ✅ sim_satellite events in Global Crisis scenario (E2E) |
+| 144 | Synthetic camera networks | 4 | ✅ sim_camera events (E2E) |
+| 145 | Simulated global security incidents | 4 | ✅ sim_incident events, severity escalation (E2E) |
+| 146 | Virtual asset movement | 4 | ✅ interpolated trajectory events (ALPHA/BRAVO, E2E) |
+| 147 | Geographic event playback | 4 | ✅ timed scenario steps → live SSE/map playback |
+| 148 | Simulated emergency scenarios | 4 | ✅ sim_emergency events (E2E) |
+| 149 | Artificial intelligence demonstrations | 4 | ✅ AI features operate on simulated events live |
+| 150 | Synthetic intelligence generation | 4 | ✅ scenario scripts generate synthetic intel streams |
+| 151 | Demonstration mode | 4 | ✅ one-click scenario run; SIM badge + simulated flag |
+| 152 | Scenario editor | 4 | ✅ JSON script editor (custom scenarios API + UI) |
 
 ## Module 12 — System Administration (14)
 

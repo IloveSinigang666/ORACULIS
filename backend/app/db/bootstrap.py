@@ -94,6 +94,9 @@ async def run_startup_seeds() -> None:
     await _migrate_columns()
     async with SessionLocal() as session:
         await seed_defaults(session)
+        from app.api.v1.simulation import seed_builtin_scenarios
+
+        await seed_builtin_scenarios(session)
         await session.commit()
     await create_first_superuser()
 

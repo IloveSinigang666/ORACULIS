@@ -6,6 +6,7 @@ import { Placeholder } from './components/Placeholder'
 import { AIPage } from './features/ai/AIPage'
 import { CamerasPage } from './features/cameras/CamerasPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
+import { SimulationPage } from './features/simulation/SimulationPage'
 import { connectIntelligence } from './lib/sse'
 import { useEventsStore } from './stores/events'
 
@@ -30,7 +31,8 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="/cameras" element={<CamerasPage />} />
         <Route path="/ai" element={<AIPage />} />
-        <Route path="/geoint" element={<Placeholder title="GEOINT & Simulation" phase="4" />} />
+        <Route path="/geoint" element={<Placeholder title="GEOINT layers" phase="4" />} />
+        <Route path="/simulation" element={<SimulationPage />} />
         <Route path="/cyber" element={<Placeholder title="Cyber Intelligence" phase="5" />} />
         <Route path="/alerts" element={<Placeholder title="Alerts (full inbox)" phase="6" />} />
         <Route path="/admin" element={<Placeholder title="System Administration" phase="6" />} />
