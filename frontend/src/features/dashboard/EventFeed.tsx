@@ -1,5 +1,5 @@
 import { eventTypeLabel, severityColor } from '../../lib/constants'
-import { useEventsStore } from '../../stores/events'
+import { selectDisplayedEvents, useEventsStore } from '../../stores/events'
 
 function timeAgo(iso: string): string {
   const seconds = Math.floor((Date.now() - new Date(iso).getTime()) / 1000)
@@ -10,21 +10,28 @@ function timeAgo(iso: string): string {
 }
 
 export function EventFeed() {
-  const events = useEventsStore((s) => s.events)
+  const events = useEventsStore(selectDisplayedEvents)
   const connected = useEventsStore((s) => s.connected)
   const snapshotLoaded = useEventsStore((s) => s.snapshotLoaded)
+  const replaying = useEventsStore((s) => s.timelineWindow !== null)
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#1b1b1b]">
       <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
         <h2 className="text-sm font-semibold text-slate-200">Intelligence Feed</h2>
-        <span
-          className={`rounded px-2 py-0.5 text-[10px] font-bold tracking-widest ${
-            connected ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
-          }`}
-        >
-          {connected ? 'LIVE' : 'OFFLINE'}
-        </span>
+        {replaying ? (
+          <span className="rounded bg-slate-200/10 px-2 py-0.5 text-[10px] font-bold tracking-widest text-slate-200">
+            REPLAY
+          </span>
+        ) : (
+          <span
+            className={`rounded px-2 py-0.5 text-[10px] font-bold tracking-widest ${
+              connected ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'
+            }`}
+          >
+            {connected ? 'LIVE' : 'OFFLINE'}
+          </span>
+        )}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

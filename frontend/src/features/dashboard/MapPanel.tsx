@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { api, type CameraInfo, type EventItem } from '../../lib/api'
 import { CAMERA_COLOR, eventTypeLabel, severityColor } from '../../lib/constants'
-import { useEventsStore } from '../../stores/events'
+import { selectDisplayedEvents, useEventsStore } from '../../stores/events'
 
 const SEVERITY_WEIGHT: Record<string, number> = {
   info: 0.2,
@@ -99,6 +99,71 @@ function camerasToGeoJSON(cameras: CameraInfo[]): GeoJSON.FeatureCollection<GeoJ
   }
 }
 
+// --- Measurement helpers (#48 distance, #49 area) -------------------------
+
+const EARTH_RADIUS_M = 6378137
+
+function haversineKm(a: [number, number], b: [number, number]): number {
+  const [lon1, lat1] = a.map((deg) => (deg * Math.PI) / 180) as [number, number]
+  const [lon2, lat2] = b.map((deg) => (deg * Math.PI) / 180) as [number, number]
+  const dLat = lat2 - lat1
+  const dLon = lon2 - lon1
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h))) / 1000
+}
+
+function pathLengthKm(points: [number, number][]): number {
+  let total = 0
+  for (let i = 1; i < points.length; i++) total += haversineKm(points[i - 1], points[i])
+  return total
+}
+
+/** Geodesic ring area (km²) — spherical excess, same formulation as turf.area. */
+function ringAreaKm2(points: [number, number][]): number {
+  if (points.length < 3) return 0
+  const coords =
+    points[0][0] === points[points.length - 1][0] && points[0][1] === points[points.length - 1][1]
+      ? points
+      : [...points, points[0]]
+  let total = 0
+  for (let i = 0; i < coords.length - 1; i++) {
+    const [lon1, lat1] = coords[i]
+    const [lon2, lat2] = coords[i + 1]
+    total += ((lon2 - lon1) * Math.PI) / 180 * (2 + Math.sin((lat1 * Math.PI) / 180) + Math.sin((lat2 * Math.PI) / 180))
+  }
+  return Math.abs((total * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2) / 1_000_000
+}
+
+function measureGeoJSON(points: [number, number][]): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = []
+  if (points.length >= 2) {
+    features.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'LineString', coordinates: points },
+    })
+  }
+  if (points.length >= 3) {
+    features.push({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [[...points, points[0]]] },
+    })
+  }
+  return { type: 'FeatureCollection', features }
+}
+
+function verticesGeoJSON(points: [number, number][]): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: points.map((p) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Point', coordinates: p },
+    })),
+  }
+}
+
 function toGeoJSON(events: EventItem[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   const located = events.filter(
     (e): e is EventItem & { lat: number; lon: number } => e.lat !== null && e.lon !== null,
@@ -126,10 +191,17 @@ export function MapPanel() {
   const readyRef = useRef(false)
   const fallbackRef = useRef(false)
 
-  const events = useEventsStore((s) => s.events)
+  const events = useEventsStore(selectDisplayedEvents)
   const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
   const [globe, setGlobe] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
+  const [measureMode, setMeasureMode] = useState<'off' | 'distance' | 'area'>('off')
+  const [measurePoints, setMeasurePoints] = useState<[number, number][]>([])
+  // The once-registered map click handler reads the mode through a ref.
+  const measureModeRef = useRef(measureMode)
+  measureModeRef.current = measureMode
+  const measurePointsRef = useRef(measurePoints)
+  measurePointsRef.current = measurePoints
 
   const { data: cameras } = useQuery({
     queryKey: ['cameras'],
@@ -258,6 +330,42 @@ export function MapPanel() {
         camerasToGeoJSON(camerasRef.current),
       )
 
+      // Measure tool layers (#48, #49)
+      map.addSource('measure', { type: 'geojson', data: measureGeoJSON([]) })
+      map.addLayer({
+        id: 'measure-fill',
+        type: 'fill',
+        source: 'measure',
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': '#e5e5e5', 'fill-opacity': 0.12 },
+      })
+      map.addLayer({
+        id: 'measure-line',
+        type: 'line',
+        source: 'measure',
+        filter: ['==', ['geometry-type'], 'LineString'],
+        paint: { 'line-color': '#f5f5f5', 'line-width': 2, 'line-dasharray': [2, 1.5] },
+      })
+      map.addSource('measure-vertices', { type: 'geojson', data: verticesGeoJSON([]) })
+      map.addLayer({
+        id: 'measure-vertex',
+        type: 'circle',
+        source: 'measure-vertices',
+        paint: {
+          'circle-radius': 4.5,
+          'circle-color': '#ffffff',
+          'circle-stroke-width': 2,
+          'circle-stroke-color': '#3a3a3a',
+        },
+      })
+
+      // Clicking the map in measure mode drops a vertex.
+      map.on('click', (e) => {
+        if (measureModeRef.current === 'off') return
+        setMeasurePoints((prev) => [...prev, [e.lngLat.lng, e.lngLat.lat]])
+      })
+      // Right-click or Esc finishes; layers persist until cleared.
+
       // Heatmap layer (#5) — hidden by default, toggled from the toolbar.
       map.addLayer(
         {
@@ -298,6 +406,46 @@ export function MapPanel() {
     const source = map.getSource('cameras') as maplibregl.GeoJSONSource | undefined
     source?.setData(camerasToGeoJSON(cameras))
   }, [cameras])
+
+  // Push measure vertices into the map layers
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    ;(map.getSource('measure') as maplibregl.GeoJSONSource | undefined)?.setData(
+      measureGeoJSON(measurePoints),
+    )
+    ;(map.getSource('measure-vertices') as maplibregl.GeoJSONSource | undefined)?.setData(
+      verticesGeoJSON(measurePoints),
+    )
+  }, [measurePoints])
+
+  // Esc exits measure mode and clears; right-click clears the sketch.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setMeasureMode('off')
+      setMeasurePoints([])
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    const onContextMenu = () => setMeasurePoints([])
+    map.on('contextmenu', onContextMenu)
+    return () => {
+      map.off('contextmenu', onContextMenu)
+    }
+  }, [])
+
+  const measurement =
+    measureMode === 'distance'
+      ? `${pathLengthKm(measurePoints).toFixed(2)} km`
+      : measureMode === 'area'
+        ? `${ringAreaKm2(measurePoints).toFixed(2)} km²`
+        : null
 
   // Basemap switcher (#43, #46)
   useEffect(() => {
@@ -354,6 +502,46 @@ export function MapPanel() {
           'events-circle',
         )
       }
+      if (!map.getSource('measure')) map.addSource('measure', { type: 'geojson', data: measureGeoJSON([]) })
+      if (!map.getLayer('measure-fill')) {
+        map.addLayer({
+          id: 'measure-fill',
+          type: 'fill',
+          source: 'measure',
+          filter: ['==', ['geometry-type'], 'Polygon'],
+          paint: { 'fill-color': '#e5e5e5', 'fill-opacity': 0.12 },
+        })
+      }
+      if (!map.getLayer('measure-line')) {
+        map.addLayer({
+          id: 'measure-line',
+          type: 'line',
+          source: 'measure',
+          filter: ['==', ['geometry-type'], 'LineString'],
+          paint: { 'line-color': '#f5f5f5', 'line-width': 2, 'line-dasharray': [2, 1.5] },
+        })
+      }
+      if (!map.getSource('measure-vertices'))
+        map.addSource('measure-vertices', { type: 'geojson', data: verticesGeoJSON([]) })
+      if (!map.getLayer('measure-vertex')) {
+        map.addLayer({
+          id: 'measure-vertex',
+          type: 'circle',
+          source: 'measure-vertices',
+          paint: {
+            'circle-radius': 4.5,
+            'circle-color': '#ffffff',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#3a3a3a',
+          },
+        })
+      }
+      ;(map.getSource('measure') as maplibregl.GeoJSONSource | undefined)?.setData(
+        measureGeoJSON(measurePointsRef.current),
+      )
+      ;(map.getSource('measure-vertices') as maplibregl.GeoJSONSource | undefined)?.setData(
+        verticesGeoJSON(measurePointsRef.current),
+      )
     })
   }, [basemap, heatmap])
 
@@ -413,7 +601,51 @@ export function MapPanel() {
         >
           Heatmap
         </button>
+        <span className="h-4 w-px bg-slate-700" />
+        {(['distance', 'area'] as const).map((mode) => (
+          <button
+            key={mode}
+            onClick={() => {
+              setMeasureMode((m) => (m === mode ? 'off' : mode))
+              setMeasurePoints([])
+            }}
+            className={`rounded px-2 py-0.5 text-[10px] ${
+              measureMode === mode
+                ? 'bg-slate-200 text-slate-900'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+            title={mode === 'distance' ? 'Click points for path length (#48)' : 'Click a polygon for area (#49)'}
+          >
+            {mode === 'distance' ? 'Measure km' : 'Measure km²'}
+          </button>
+        ))}
+        {measurement && (
+          <span className="rounded bg-slate-200/10 px-2 py-0.5 text-[10px] text-slate-200">
+            {measurement}
+            {measureMode === 'distance' && measurePoints.length > 2 && (
+              <span className="text-slate-500"> · {measurePoints.length} pts</span>
+            )}
+          </span>
+        )}
+        {(measurePoints.length > 0 || measureMode !== 'off') && (
+          <button
+            onClick={() => {
+              setMeasureMode('off')
+              setMeasurePoints([])
+            }}
+            className="rounded px-1.5 py-0.5 text-[10px] text-slate-500 hover:text-slate-300"
+            title="Clear (Esc)"
+          >
+            ✕
+          </button>
+        )}
       </div>
+
+      {measureMode !== 'off' && (
+        <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-1.5 text-[10px] text-slate-400">
+          Measure {measureMode}: click points · right-click clears · Esc exits
+        </div>
+      )}
 
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2">
         <div className="mb-1 text-[10px] uppercase tracking-widest text-slate-500">Severity</div>

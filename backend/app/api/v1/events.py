@@ -30,7 +30,14 @@ class FeedbackRequest(BaseModel):
     note: str | None = None
 
 
-def _apply_filters(stmt, event_type: str | None, severity: str | None, since: str | None, bbox: str | None):
+def _apply_filters(
+    stmt,
+    event_type: str | None,
+    severity: str | None,
+    since: str | None,
+    bbox: str | None,
+    until: str | None = None,
+):
     if event_type:
         types = [t.strip() for t in event_type.split(",") if t.strip()]
         stmt = stmt.where(Event.type.in_(types))
@@ -40,6 +47,8 @@ def _apply_filters(stmt, event_type: str | None, severity: str | None, since: st
             stmt = stmt.where(Event.severity.in_(sevs))
     if since:
         stmt = stmt.where(Event.occurred_at >= parse_iso(since))
+    if until:
+        stmt = stmt.where(Event.occurred_at <= parse_iso(until))
     if bbox:
         try:
             lamin, lomin, lamax, lomax = (float(v) for v in bbox.split(","))
@@ -57,11 +66,12 @@ async def list_events(
     type: str | None = Query(None, description="Comma-separated event types"),
     severity: str | None = Query(None, description="Comma-separated severities"),
     since: str | None = Query(None, description="ISO-8601 timestamp"),
+    until: str | None = Query(None, description="ISO-8601 timestamp (historical time window)"),
     bbox: str | None = Query(None, description="minLat,minLon,maxLat,maxLon"),
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
 ) -> EventList:
-    base = _apply_filters(select(Event), type, severity, since, bbox)
+    base = _apply_filters(select(Event), type, severity, since, bbox, until)
 
     total = (
         await session.execute(select(func.count()).select_from(base.subquery()))

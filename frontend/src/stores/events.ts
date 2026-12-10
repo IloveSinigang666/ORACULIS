@@ -4,12 +4,15 @@ import { create } from 'zustand'
 
 import type { EventItem } from '../lib/api'
 
-const MAX_EVENTS = 300
+const MAX_EVENTS = 1000
 
 interface EventsState {
   events: EventItem[]
   connected: boolean
   snapshotLoaded: boolean
+  /** When set (timeline scrub/playback), map + feed show this window instead. */
+  timelineWindow: EventItem[] | null
+  setTimelineWindow: (items: EventItem[] | null) => void
   setConnected: (connected: boolean) => void
   applySnapshot: (items: EventItem[]) => void
   upsert: (item: EventItem) => void
@@ -29,6 +32,9 @@ export const useEventsStore = create<EventsState>((set) => ({
   events: [],
   connected: false,
   snapshotLoaded: false,
+  timelineWindow: null,
+
+  setTimelineWindow: (items) => set({ timelineWindow: items }),
 
   setConnected: (connected) => set({ connected }),
 
@@ -42,3 +48,11 @@ export const useEventsStore = create<EventsState>((set) => ({
 
   upsertMany: (items) => set((state) => ({ events: mergeItems(state.events, items) })),
 }))
+
+/** Events currently displayed: timeline window overrides the live feed. */
+export function selectDisplayedEvents(state: {
+  events: EventItem[]
+  timelineWindow: EventItem[] | null
+}): EventItem[] {
+  return state.timelineWindow ?? state.events
+}

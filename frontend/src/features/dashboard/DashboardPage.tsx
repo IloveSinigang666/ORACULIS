@@ -1,6 +1,7 @@
 import { EventFeed } from './EventFeed'
 import { MapPanel } from './MapPanel'
 import { StatsBar } from './StatsBar'
+import { TimelineBar } from './TimelineBar'
 
 export function DashboardPage() {
   return (
@@ -16,11 +17,14 @@ export function DashboardPage() {
 
       <StatsBar />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 xl:grid-cols-3">
-        <div className="min-h-[380px] xl:col-span-2">
-          <MapPanel />
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 p-4 pb-0 xl:grid-cols-3">
+        <div className="flex min-h-[380px] flex-col gap-3 xl:col-span-2">
+          <div className="min-h-0 flex-1">
+            <MapPanel />
+          </div>
+          <TimelineBar />
         </div>
-        <div className="min-h-[380px]">
+        <div className="min-h-[380px] pb-4">
           <EventFeed />
         </div>
       </div>
