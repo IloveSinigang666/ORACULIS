@@ -15,6 +15,7 @@ import logging
 import os
 import threading
 import time
+import urllib.request
 from collections import Counter, deque
 from pathlib import Path
 
@@ -25,6 +26,7 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|timeo
 import cv2
 import numpy as np
 
+from app.core.config import settings
 from app.core.time import utcnow
 from app.models.camera import Camera
 from app.modules.vision.detector import DEFAULT_EVENT_CLASSES, YoloDetector
@@ -44,6 +46,75 @@ _RING_BUFFER_SECONDS = 30
 _OBSTRUCTION_CHECK_INTERVAL = 2.0
 _OBSTRUCTION_FREEZE_SECONDS = 20.0
 _OBSTRUCTION_DEDUP_BUCKET = 600
+_IMAGE_FETCH_TIMEOUT = 20.0
+_IMAGE_MAX_CONSECUTIVE_FAILURES = 4
+
+
+def _is_image_url(source: str) -> bool:
+    """True when a world-camera source is an HTTP still (polled) not a stream."""
+    lowered = (source or "").lower()
+    if not lowered.startswith(("http://", "https://")):
+        return False
+    if lowered.endswith((".jpg", ".jpeg", ".png", ".webp")):
+        return True
+    return "imgproxy" in lowered or "/preview/" in lowered or "/thumbnail/" in lowered
+
+
+class _ImagePollSource:
+    """Capture adapter for world-camera HTTP stills (Windy catalog cams).
+
+    Upstream refreshes the image every few minutes, so ``read()`` blocks until
+    a *new* image arrives (pipeline runs once per fresh still) or the liveness
+    window expires — then it hands back the cached frame so stats/streams stay
+    alive without re-running detection. Sustained fetch failures surface as
+    ``read()`` failures, which the worker loop turns into offline events.
+    """
+
+    def __init__(self, url: str, poll_seconds: float, stop_event: threading.Event) -> None:
+        self.url = url
+        self.poll = max(15.0, float(poll_seconds))
+        self._stop = stop_event
+        self._frame: np.ndarray | None = None
+        self._digest: str | None = None
+        self._failures = 0
+
+    def isOpened(self) -> bool:  # noqa: N802 - mirrors cv2.VideoCapture API
+        return True
+
+    def release(self) -> None:
+        pass
+
+    def _fetch(self) -> bytes | None:
+        request = urllib.request.Request(self.url, headers={"User-Agent": "ORACULIS/0.1"})
+        try:
+            with urllib.request.urlopen(request, timeout=_IMAGE_FETCH_TIMEOUT) as response:
+                return response.read()
+        except Exception:  # noqa: BLE001 - transient network errors are expected
+            return None
+
+    def read(self) -> tuple[bool, np.ndarray | None]:
+        deadline = time.time() + 2 * self.poll
+        while not self._stop.is_set():
+            jpeg = self._fetch()
+            if jpeg:
+                digest = hashlib.md5(jpeg).hexdigest()  # noqa: S324 - non-crypto
+                if digest != self._digest:
+                    frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+                    if frame is not None:
+                        self._digest = digest
+                        self._frame = frame
+                        self._failures = 0
+                        return True, frame
+            else:
+                self._failures += 1
+                if self._failures >= _IMAGE_MAX_CONSECUTIVE_FAILURES:
+                    return False, None  # unreachable -> worker marks offline
+
+            if self._digest is not None and time.time() >= deadline:
+                return True, self._frame  # healthy but upstream not refreshed yet
+            if self._stop.wait(self.poll):
+                return False, None
+        return False, None
 
 
 class CameraWorker:
@@ -117,6 +188,7 @@ class CameraWorker:
 
     def _thread_main(self) -> None:
         camera = self.camera
+        image_source = camera.camera_type == "world" and _is_image_url(camera.source_ref)
         detector = YoloDetector.instance() if camera.detect_enabled else None
         tracker = IoUTracker()
         motion = MotionDetector() if camera.motion_enabled else None
@@ -195,9 +267,17 @@ class CameraWorker:
                 annotated = frame
 
                 # --- obstruction checks (#25) ---
-                if now - last_obstruction_check >= _OBSTRUCTION_CHECK_INTERVAL:
+                # Image-poll world cams legitimately show identical stills for
+                # minutes, so the frozen-frame check only applies to streams.
+                if now - last_obstruction_check >= (
+                    max(_OBSTRUCTION_CHECK_INTERVAL, settings.worldcam_poll_seconds / 2)
+                    if image_source
+                    else _OBSTRUCTION_CHECK_INTERVAL
+                ):
                     last_obstruction_check = now
-                    found = self._check_obstruction(frame, last_frame_hash, frozen_since, now)
+                    found = None if image_source else self._check_obstruction(
+                        frame, last_frame_hash, frozen_since, now
+                    )
                     if found:
                         last_frame_hash, frozen_since = found.hash, found.frozen_since
                         if found.kind != obstruction_state:
@@ -299,8 +379,10 @@ class CameraWorker:
     def _open_capture(self):
         camera = self.camera
         try:
-            # World cameras only: network streams and files. No personal
-            # capture hardware is ever opened.
+            # World cameras only: network streams, HTTP stills and files. No
+            # personal capture hardware is ever opened.
+            if camera.camera_type == "world" and _is_image_url(camera.source_ref):
+                return _ImagePollSource(camera.source_ref, settings.worldcam_poll_seconds, self._stop)
             cap = cv2.VideoCapture(camera.source_ref)
             if not cap.isOpened():
                 cap.release()

@@ -16,7 +16,7 @@ Legend:
 | 3 | Real-time intelligence feed | 1 | ✅ SSE stream (snapshot + live) + feed panel |
 | 4 | Geographic event visualization | 1 | ✅ severity-colored markers + popups |
 | 5 | Environmental heatmaps | 4 | ✅ built-in MapLibre heatmap layer (severity-weighted) |
-| 6 | Active camera locations | 2 | ⬜ |
+| 6 | Active camera locations | 2 | 🚧 tracked world cams on map; full catalog globe at /worldcams |
 | 7 | Connected asset visualization | 4 | ⬜ |
 | 8 | Geographic clustering | 4 | ⬜ deck.gl cluster layer |
 | 9 | Historical event timeline | 4 | ⬜ |

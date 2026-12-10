@@ -12,6 +12,7 @@ from app.api.v1 import (
     simulation,
     sources,
     system,
+    worldcams,
 )
 
 api_router = APIRouter()
@@ -26,3 +27,4 @@ api_router.include_router(simulation.router)
 api_router.include_router(cyber.router)
 api_router.include_router(cases.router)
 api_router.include_router(admin.router)
+api_router.include_router(worldcams.router)

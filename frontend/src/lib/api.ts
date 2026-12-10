@@ -129,6 +129,41 @@ export interface CameraCreatePayload {
   mediamtx_path?: string
 }
 
+// World camera catalog (Windy Webcams)
+export interface WorldcamFeature {
+  type: 'Feature'
+  id: number
+  properties: {
+    id: number
+    n: string // title
+    c: string // "City, Country"
+    s: string | null // active | inactive
+    v: number // view count
+    t: string | null // thumbnail URL
+    p: string | null // player (day embed) URL
+    tr: 0 | 1 // tracked
+  }
+  geometry: { type: 'Point'; coordinates: [number, number] }
+}
+
+export interface WorldcamListResponse {
+  total: number
+  type: 'FeatureCollection'
+  features: WorldcamFeature[]
+}
+
+export interface WorldcamStats {
+  enabled: boolean
+  catalog_total: number
+  active_total: number
+  tracked_total: number
+  cells_done: number
+  cells_pending: number
+  sync_running: boolean
+  last_sync_at: string | null
+  last_result: { requests_used: number; cams_upserted: number; aborted: string | null }
+}
+
 // AI Engine (Phase 3)
 export interface AIStatus {
   ollama_available: boolean
@@ -225,6 +260,20 @@ export const api = {
     postJson<{ recording: boolean }>(`/api/v1/cameras/${id}/record?seconds=${seconds}`),
   recordingUrl: (cameraId: string, recordingId: string) =>
     `/api/v1/cameras/${cameraId}/recordings/${recordingId}/download`,
+
+  // World camera catalog (Windy Webcams)
+  worldcams: (params: Record<string, string | number | boolean> = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).map(([k, v]) => [k, String(v)]),
+    ).toString()
+    return getJson<WorldcamListResponse>(`/api/v1/worldcams${qs ? `?${qs}` : ''}`)
+  },
+  worldcamStats: () => getJson<WorldcamStats>('/api/v1/worldcams/stats'),
+  startWorldcamSync: () => postJson<{ started: boolean; running: boolean }>('/api/v1/worldcams/sync'),
+  trackWorldcam: (webcamId: number) =>
+    postJson<{ tracked: boolean; camera: CameraInfo }>(`/api/v1/worldcams/${webcamId}/track`),
+  untrackWorldcam: (webcamId: number) =>
+    sendJson<{ tracked: boolean }>('DELETE', `/api/v1/worldcams/${webcamId}/track`),
 
   // AI engine (Phase 3)
   aiStatus: () => getJson<AIStatus>('/api/v1/ai/status'),

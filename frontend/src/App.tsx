@@ -7,6 +7,7 @@ import { AIPage } from './features/ai/AIPage'
 import { CamerasPage } from './features/cameras/CamerasPage'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { SimulationPage } from './features/simulation/SimulationPage'
+import { WorldCamsPage } from './features/worldcams/WorldCamsPage'
 import { AdminPage, CasesPage, CyberPage } from './features/ops/OpsPages'
 import { connectIntelligence } from './lib/sse'
 import { useEventsStore } from './stores/events'
@@ -30,6 +31,7 @@ export default function App() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<DashboardPage />} />
+        <Route path="/worldcams" element={<WorldCamsPage />} />
         <Route path="/cameras" element={<CamerasPage />} />
         <Route path="/ai" element={<AIPage />} />
         <Route path="/geoint" element={<Placeholder title="GEOINT layers" phase="4" />} />

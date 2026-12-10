@@ -68,6 +68,19 @@ class Settings(BaseSettings):
     mediamtx_api_url: str = ""
     mediamtx_public_url: str = ""  # e.g. http://localhost:8889 — surfaced to the UI
 
+    # --- World camera catalog (Windy Webcams API) ---
+    # Key from https://api.windy.com/ (Webcams API). Empty = catalog disabled.
+    windy_api_key: str = ""
+    # Catalog sweep cadence (seconds) and per-cycle HTTP request budget. The
+    # API caps offset (~1000 rows/query) and nearby radius (<=250 km), so full
+    # coverage converges across budgeted cycles over a lat/lon quadtree.
+    windy_sync_interval: int = 86400
+    windy_sync_budget: int = 1200
+    windy_sync_enabled: bool = True
+    # World camera image sources are stills refreshed upstream every few
+    # minutes; the vision pipeline re-reads them at this cadence (seconds).
+    worldcam_poll_seconds: int = 60
+
     @property
     def opensky_bbox_tuple(self) -> tuple[float, float, float, float]:
         parts = [float(p) for p in self.opensky_bbox.split(",")]

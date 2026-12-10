@@ -67,6 +67,20 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] 45/45 tests · E2E with live Ollama: LLM search intent, summaries, chat, report+export,
       semantic search (embeddings backfilled), correlation group persisted
 
+### Windy world-camera globe (post-Phase-4 addition)
+
+- [x] `windy` catalog sync: budgeted quadtree sweep of the Windy Webcams API
+      (offset cap ~1000 + 250 km radius cap -> lat/lon cell tree, metro
+      round-robin), 66,874 cams converge across cycles into `worldcam_catalog`
+- [x] `GET /api/v1/worldcams` — GeoJSON for the clustered globe layer
+      (bbox / search / live_only filters), `POST /worldcams/{id}/track`
+- [x] Vision pipeline: HTTP image-poll capture path for world cams (stills
+      re-read every `ORACULIS_WORLDCAM_POLL_SECONDS`, detection-only)
+- [x] World Cams page: dark globe, cluster bubbles (66k+ cams), search +
+      "active only", click-to-preview, **Track this** -> YOLO pipeline
+- [x] 10 tests; E2E: catalog >15k cams synced, tracked Windy cam online with
+      live snapshot through the real pipeline
+
 ## Deferred upgrades (adopt only when needed)
 
 - **Redis / NATS** — when the asyncio event bus outgrows one process

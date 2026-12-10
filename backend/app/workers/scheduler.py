@@ -1,6 +1,7 @@
 """APScheduler registration: feed collectors, maintenance, and AI jobs."""
 
 import logging
+from datetime import datetime, timedelta, timezone
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -11,6 +12,7 @@ from app.modules.feeds.cve import CVEFeed
 from app.modules.feeds.earthquakes import EarthquakeFeed
 from app.modules.feeds.flights import FlightFeed
 from app.modules.feeds.weather import WeatherFeed
+from app.modules.worldcams.sync import run_sync_job
 from app.workers.ai_jobs import (
     job_anomaly_scan,
     job_correlation_scan,
@@ -20,6 +22,10 @@ from app.workers.ai_jobs import (
 from app.workers.maintenance import run_maintenance
 
 logger = logging.getLogger(__name__)
+
+
+def datetime_now_plus(seconds: int) -> datetime:
+    return datetime.now(timezone.utc) + timedelta(seconds=seconds)
 
 
 def build_collectors() -> list[FeedCollector]:
@@ -121,6 +127,24 @@ def create_scheduler() -> AsyncIOScheduler:
         coalesce=True,
         misfire_grace_time=30,
     )
+    # World camera catalog sweep (Windy Webcams) — budgeted, converges to the
+    # full catalog across cycles. First run kicks in shortly after startup.
+    if settings.windy_sync_enabled and settings.windy_api_key:
+        scheduler.add_job(
+            run_sync_job,
+            trigger="interval",
+            seconds=settings.windy_sync_interval,
+            id="worldcams:sync",
+            name="Windy world-camera catalog sweep",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=600,
+            next_run_time=datetime_now_plus(seconds=5),
+        )
+        logger.info(
+            "Scheduled worldcam catalog sweep every %ds (budget %d requests/cycle)",
+            settings.windy_sync_interval, settings.windy_sync_budget,
+        )
     logger.info(
         "Scheduled AI jobs: embed-backfill %ds, anomaly %ds, correlation %ds, reliability %ds",
         settings.embed_backfill_interval,

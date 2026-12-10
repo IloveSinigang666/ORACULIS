@@ -39,8 +39,22 @@ Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), loc
 | **Natural-language search**: LLM intent + regex + FTS5 + **semantic search** (sqlite-vec) | ✅ |
 | **Anomaly detection** (z-score baselines) + **cross-source correlation** (geo+time) | ✅ |
 | **Source reliability scoring** + event confidence + analyst feedback | ✅ |
+| **World Cams globe** (Windy Webcams API): ~67k public cams as cluster bubbles on a 3D globe, click-to-preview, **Track this** -> YOLO pipeline | ✅ |
 
 Upcoming: MediaMTX restream + WebRTC low-latency view, segmentation/OCR, image understanding (multimodal), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
+
+### World Cams globe (Windy)
+
+Set `ORACULIS_WINDY_API_KEY` (free key from [api.windy.com](https://api.windy.com/), enable the
+**Webcams API**) in `backend/.env`, then open **World Cams** in the sidebar:
+
+- a budgeted background sweep pulls the catalog (~66k webcams) into `worldcam_catalog` — the API
+  caps paging (~1000 rows/query) and radius (250 km), so coverage converges across cycles via a
+  lat/lon cell tree, refreshed daily;
+- the globe renders cams as **clustered bubbles** (zoom to split, click to expand); clicking a cam
+  opens a preview panel with the live thumbnail and **Track this**, which registers it as a `world`
+  camera — the vision pipeline polls the cam's still image and runs YOLO detection, publishing
+  events to the same intelligence feed.
 
 ## Tech stack
 

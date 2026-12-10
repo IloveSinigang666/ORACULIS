@@ -7,3 +7,4 @@ from app.models.event import TRANSIENT_EVENT_TYPES, Event  # noqa: F401
 from app.models.report import EventFeedback, Recording, Report  # noqa: F401
 from app.models.source import Source  # noqa: F401
 from app.models.user import User  # noqa: F401
+from app.models.worldcam import Worldcam, WorldcamCell  # noqa: F401
