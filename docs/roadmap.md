@@ -1,0 +1,40 @@
+# ORACULIS — Roadmap
+
+Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) for per-feature status).
+
+| Phase | Scope | Features | Exit criteria | Status |
+|---|---|---|---|---|
+| **1. Foundation** | Repo scaffold (uv + pnpm), core event bus, SQLite + FTS5 schema, fastapi-users auth, dashboard shell (MapLibre + SSE feed), 3 feeds (quakes, weather, flights) on APScheduler, alerts basics | ~25 | Live map with real-time events from 3 public sources, Dockerized | ✅ **Done (backend verified; UI visual check pending)** |
+| **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | ⬜ |
+| **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ⬜ |
+| **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | ⬜ |
+| **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ⬜ |
+| **6. Investigation + Data/Security + Admin** | Cases, graphs (Cytoscape), evidence, RBAC/audit (#136–137), exports, retention, Litestream backups, ntfy notifications, system monitoring (Grafana optional), plugin/module mgmt | ~55 | Full platform per spec, offline-capable, one-command deploy | ⬜ |
+
+## Phase 1 task breakdown
+
+- [x] Monorepo scaffold (backend + frontend + docs + infra)
+- [x] Core event bus (asyncio pub/sub)
+- [x] SQLite schema: events (+FTS5), sources, alert rules, alerts, users
+- [x] Alembic setup + dev auto-create
+- [x] fastapi-users auth (JWT) + first-superuser bootstrap
+- [x] SSE stream endpoint (snapshot + live)
+- [x] Feeds: USGS earthquakes, Open-Meteo weather, OpenSky flights
+- [x] Alert rules engine + dedup + alert inbox API
+- [x] Dashboard: MapLibre map, live event feed, stats bar
+- [x] Docker Compose (backend, frontend, optional ollama/postgres)
+- [x] Documentation: README, architecture, feature tracker, roadmap, ADRs
+- [x] End-to-end verification on this machine (backend boot, feeds producing events, frontend build)
+  - USGS: +215 events with dedup keys · Open-Meteo: +12 city observations · OpenSky: 2,540 aircraft aggregate
+  - Rules engine fired on real M5.1 (Tonga) → alert stored + published
+  - SSE snapshot + live stream verified · JWT login verified · `npm run build` passes · 3/3 pytest pass
+
+## Deferred upgrades (adopt only when needed)
+
+- **Redis / NATS** — when the asyncio event bus outgrows one process
+- **PostgreSQL + PostGIS** — when event history reaches millions of geo-queried rows
+- **Grafana + Prometheus** — expose `/metrics` for System Administration charts (#153–159)
+- **Meilisearch** — if FTS5 needs typo-tolerance and faceting
+- **DuckDB** — OLAP analytics for historical pattern recognition (#82)
+- **CesiumJS** — only if terrain/3D tiles beyond MapLibre's globe are required
+- **Go / Rust service extraction** — only for a measured, specific bottleneck

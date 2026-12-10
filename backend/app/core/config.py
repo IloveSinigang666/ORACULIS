@@ -1,0 +1,63 @@
+"""Application settings (pydantic-settings).
+
+All environment variables use the ORACULIS_ prefix; see .env.example.
+"""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="ORACULIS_", extra="ignore")
+
+    # --- Core ---
+    app_name: str = "ORACULIS"
+    version: str = "0.1.0"
+    environment: str = "development"
+    secret_key: str = "dev-secret-change-me"
+
+    # Auto-create tables on startup (dev convenience; use Alembic for real migrations)
+    auto_create_tables: bool = True
+    start_scheduler: bool = True
+
+    # --- Database ---
+    database_url: str = "sqlite+aiosqlite:///./data/oraculis.db"
+
+    # --- Auth ---
+    first_superuser_email: str = "admin@oraculis.app"
+    first_superuser_password: str = "oraculis-admin"
+    access_token_lifetime_minutes: int = 60 * 24
+
+    # --- CORS ---
+    cors_origins: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:4173",
+        "http://localhost:8080",
+    ]
+
+    # --- Feed poll intervals (seconds) ---
+    feed_earthquake_interval: int = 60
+    feed_weather_interval: int = 300
+    feed_flight_interval: int = 900
+    # OpenSky aggregate bbox: lamin,lomin,lamax,lomax (default: Europe)
+    opensky_bbox: str = "35,-10,60,30"
+
+    # --- Data management ---
+    transient_event_ttl_minutes: int = 120
+    retention_days: int = 30
+
+    @property
+    def opensky_bbox_tuple(self) -> tuple[float, float, float, float]:
+        parts = [float(p) for p in self.opensky_bbox.split(",")]
+        if len(parts) != 4:
+            raise ValueError("ORACULIS_OPENSKY_BBOX must be 'lamin,lomin,lamax,lomax'")
+        return parts[0], parts[1], parts[2], parts[3]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

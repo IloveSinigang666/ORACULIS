@@ -1,0 +1,7 @@
+# Alembic migrations live here.
+#
+# Generate the initial (and subsequent) migrations with:
+#   uv run alembic revision --autogenerate -m "init"
+#   uv run alembic upgrade head
+#
+# In development, tables also auto-create on startup (see ORACULIS_AUTO_CREATE_TABLES).

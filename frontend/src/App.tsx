@@ -1,0 +1,38 @@
+import { useEffect } from 'react'
+import { Route, Routes } from 'react-router-dom'
+
+import { AppShell } from './components/layout/AppShell'
+import { Placeholder } from './components/Placeholder'
+import { DashboardPage } from './features/dashboard/DashboardPage'
+import { connectIntelligence } from './lib/sse'
+import { useEventsStore } from './stores/events'
+
+export default function App() {
+  const setConnected = useEventsStore((s) => s.setConnected)
+  const applySnapshot = useEventsStore((s) => s.applySnapshot)
+  const upsert = useEventsStore((s) => s.upsert)
+
+  useEffect(() => {
+    const source = connectIntelligence({
+      onSnapshot: applySnapshot,
+      onEvent: upsert,
+      onAlert: upsert,
+      onStatus: setConnected,
+    })
+    return () => source.close()
+  }, [applySnapshot, upsert, setConnected])
+
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<DashboardPage />} />
+        <Route path="/cameras" element={<Placeholder title="Cameras & Vision" phase="2" />} />
+        <Route path="/ai" element={<Placeholder title="AI Intelligence Engine" phase="3" />} />
+        <Route path="/geoint" element={<Placeholder title="GEOINT & Simulation" phase="4" />} />
+        <Route path="/cyber" element={<Placeholder title="Cyber Intelligence" phase="5" />} />
+        <Route path="/alerts" element={<Placeholder title="Alerts (full inbox)" phase="6" />} />
+        <Route path="/admin" element={<Placeholder title="System Administration" phase="6" />} />
+      </Route>
+    </Routes>
+  )
+}

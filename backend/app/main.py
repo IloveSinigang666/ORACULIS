@@ -1,0 +1,83 @@
+"""ORACULIS — FastAPI application entry point."""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.v1.router import api_router
+from app.auth.router import build_auth_routers
+from app.core.config import settings
+from app.core.logging import setup_logging
+from app.db.bootstrap import run_startup_seeds
+from app.db.session import engine
+from app.workers.scheduler import create_scheduler
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    setup_logging()
+    logger.info(
+        "ORACULIS %s starting (environment=%s)", settings.version, settings.environment
+    )
+
+    # Dev convenience: create tables + FTS5 triggers. Use Alembic for real migrations.
+    if settings.auto_create_tables:
+        from app.db.base import Base
+        import app.models  # noqa: F401
+
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        logger.info("Database tables ensured (auto_create_tables=true)")
+
+    await run_startup_seeds()
+
+    scheduler = None
+    if settings.start_scheduler:
+        scheduler = create_scheduler()
+        scheduler.start()
+        logger.info("Scheduler started")
+    else:
+        logger.info("Scheduler disabled (ORACULIS_START_SCHEDULER=false)")
+
+    yield
+
+    if scheduler is not None:
+        scheduler.shutdown(wait=False)
+    await engine.dispose()
+    logger.info("ORACULIS stopped")
+
+
+app = FastAPI(
+    title="ORACULIS API",
+    version=settings.version,
+    description="AI-Powered Visual & Geospatial Intelligence Platform",
+    lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(api_router, prefix="/api/v1")
+
+# Auth: POST /auth/jwt/login, POST /auth/register, GET /users/me, ...
+for prefix, auth_router in build_auth_routers():
+    app.include_router(auth_router, prefix=prefix)
+
+
+@app.get("/")
+async def root() -> dict:
+    return {
+        "app": settings.app_name,
+        "version": settings.version,
+        "docs": "/docs",
+        "api": "/api/v1",
+    }

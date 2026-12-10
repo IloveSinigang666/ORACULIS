@@ -1,0 +1,18 @@
+# MediaMTX configuration — PLACEHOLDER for Phase 2 (Camera Management).
+# See https://github.com/bluenviron/mediamtx and docs/adr/ADR-004-mediamtx-over-custom-go.md
+#
+# Planned ORACULIS integration:
+#   - backend generates per-camera path entries (authorized sources only)
+#   - external authentication hook points at the ORACULIS API
+#   - WebRTC output for the multi-camera dashboard; recordings for event clips
+
+logLevel: info
+api: yes
+apiAddress: 127.0.0.1
+apiPort: 9997
+
+paths:
+  # Cameras are registered dynamically by the ORACULIS backend in Phase 2.
+  # Example shape:
+  # cam1:
+  #   source: rtsp://user:pass@192.168.1.10:554/stream1

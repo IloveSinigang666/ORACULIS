@@ -1,0 +1,255 @@
+# ORACULIS — Feature Tracker (166 features / 12 modules)
+
+Legend:
+- ✅ implemented
+- 🚧 scaffolded / partially implemented (see Phase column)
+- ⬜ planned — number in Phase column = build phase ([roadmap](roadmap.md))
+
+---
+
+## Module 1 — Global Intelligence Dashboard (12)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 1 | Interactive 2D world map | 1 | 🚧 MapLibre map with live markers |
+| 2 | Interactive 3D globe | 4 | ⬜ MapLibre v5 globe projection |
+| 3 | Real-time intelligence feed | 1 | ✅ SSE stream (snapshot + live) + feed panel |
+| 4 | Geographic event visualization | 1 | 🚧 severity-colored markers + popups |
+| 5 | Environmental heatmaps | 4 | ⬜ deck.gl heatmap layer |
+| 6 | Active camera locations | 2 | ⬜ |
+| 7 | Connected asset visualization | 4 | ⬜ |
+| 8 | Geographic clustering | 4 | ⬜ deck.gl cluster layer |
+| 9 | Historical event timeline | 4 | ⬜ |
+| 10 | Live system statistics | 1 | ✅ stats API + bar (events 24h, sources, alerts) |
+| 11 | Customizable dashboard widgets | 6 | ⬜ |
+| 12 | Geographic layer management | 4 | ⬜ |
+
+## Module 2 — Computer Vision Engine (14)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 13 | Object detection | 2 | ⬜ YOLO11 (ONNX) |
+| 14 | Object classification | 2 | ⬜ |
+| 15 | Motion detection | 2 | ⬜ |
+| 16 | Vehicle detection | 2 | ⬜ |
+| 17 | Object counting | 2 | ⬜ |
+| 18 | Crowd density analysis | 2 | ⬜ |
+| 19 | Object segmentation | 2 | ⬜ YOLO11-seg / FastSAM |
+| 20 | Scene recognition | 2 | ⬜ |
+| 21 | Image classification | 2 | ⬜ |
+| 22 | OCR | 2 | ⬜ PaddleOCR / RapidOCR |
+| 23 | Scene change detection | 2 | ⬜ |
+| 24 | Object tracking | 2 | ⬜ ByteTrack / BoT-SORT |
+| 25 | Camera obstruction detection | 2 | ⬜ |
+| 26 | Image enhancement | 2 | ⬜ |
+
+## Module 3 — Camera Management (15)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 27 | Authorized IP camera integration | 2 | ⬜ MediaMTX + auth hook |
+| 28 | Local webcam integration | 2 | ⬜ |
+| 29 | RTSP stream support | 2 | ⬜ MediaMTX ingest |
+| 30 | Uploaded video analysis | 2 | ⬜ |
+| 31 | Multi-camera dashboard | 2 | ⬜ WebRTC grid |
+| 32 | Camera health monitoring | 2 | ⬜ |
+| 33 | Automatic reconnection | 2 | ⬜ |
+| 34 | Camera location mapping | 2 | ⬜ |
+| 35 | Video playback | 2 | ⬜ HLS/VOD |
+| 36 | Event-triggered recording | 2 | ⬜ |
+| 37 | Snapshot capture | 2 | ⬜ |
+| 38 | Video quality monitoring | 2 | ⬜ |
+| 39 | Frame rate monitoring | 2 | ⬜ |
+| 40 | Automatic privacy masking | 2 | ⬜ per-camera toggle |
+| 41 | Local video storage | 2 | ⬜ |
+
+## Module 4 — Geospatial Intelligence / GEOINT (15)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 42 | Geographic coordinate visualization | 1 | 🚧 event lat/lon markers |
+| 43 | Satellite imagery layers | 4 | ⬜ |
+| 44 | Historical satellite imagery | 4 | ⬜ |
+| 45 | Terrain visualization | 4 | ⬜ CesiumJS only if needed (ADR-006) |
+| 46 | Street maps | 1 | 🚧 CARTO basemap |
+| 47 | Building footprint visualization | 4 | ⬜ |
+| 48 | Geographic distance measurement | 4 | ⬜ |
+| 49 | Area measurement | 4 | ⬜ |
+| 50 | Geographic event correlation | 5 | ⬜ |
+| 51 | Infrastructure mapping | 4 | ⬜ |
+| 52 | Geographic boundary visualization | 4 | ⬜ |
+| 53 | Environmental change comparison | 4 | ⬜ |
+| 54 | Geographic data import and export | 4 | ⬜ |
+| 55 | GeoJSON support | 4 | ⬜ |
+| 56 | Offline map support | 4 | ⬜ |
+
+## Module 5 — Public Data Intelligence (12 sources)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 57 | Aviation — public flight activity | 1 | ✅ OpenSky aggregate (airspace activity, verified) |
+| 58 | Maritime — public vessel activity | 4 | ⬜ |
+| 59 | Weather — environmental conditions | 1 | ✅ Open-Meteo (12 cities, severe conditions + observations) |
+| 60 | Earthquakes — seismic activity | 1 | ✅ USGS (all-day feed, 60s poll, verified) |
+| 61 | Wildfires — reported fire locations | 4 | ⬜ NASA FIRMS |
+| 62 | Natural disasters — disaster events | 4 | ⬜ GDACS / ReliefWeb |
+| 63 | Satellites — published orbital information | 4 | ⬜ CelesTrak TLE |
+| 64 | Air quality — pollution measurements | 4 | ⬜ Open-Meteo air quality |
+| 65 | Traffic — aggregate road congestion | 4 | ⬜ |
+| 66 | News — geographic event reports | 4 | ⬜ RSS/GDELT |
+| 67 | Internet infrastructure — public network info | 5 | ⬜ |
+| 68 | Space weather — solar and geomagnetic activity | 4 | ⬜ NOAA SWPC |
+
+## Module 6 — AI Intelligence Engine (16)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 69 | Local large language model integration | 3 | ⬜ Ollama |
+| 70 | Natural language search | 3 | ⬜ sqlite-vec semantic search |
+| 71 | Automated event summaries | 3 | ⬜ |
+| 72 | Image understanding | 3 | ⬜ |
+| 73 | Video scene summarization | 3 | ⬜ |
+| 74 | Intelligence report generation | 3 | ⬜ |
+| 75 | Event classification | 3 | ⬜ |
+| 76 | Anomaly detection | 3 | ⬜ |
+| 77 | Multimodal analysis | 3 | ⬜ |
+| 78 | Cross-source event correlation | 3 | ⬜ |
+| 79 | Confidence scoring | 3 | ⬜ |
+| 80 | False-positive evaluation | 3 | ⬜ |
+| 81 | Context-aware recommendations | 3 | ⬜ |
+| 82 | Historical pattern recognition | 3 | ⬜ DuckDB analytics (deferred list) |
+| 83 | AI-powered dashboard assistant | 3 | ⬜ WebSocket chat |
+| 84 | Source reliability assessment | 3 | ⬜ |
+
+## Module 7 — Cyber Intelligence (16)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 85 | Authorized network asset discovery | 5 | ⬜ |
+| 86 | Network topology visualization | 5 | ⬜ |
+| 87 | Network traffic statistics | 5 | ⬜ |
+| 88 | Device availability monitoring | 5 | ⬜ |
+| 89 | Service health monitoring | 5 | ⬜ |
+| 90 | Public threat intelligence feeds | 5 | ⬜ |
+| 91 | IP reputation analysis | 5 | ⬜ |
+| 92 | Domain reputation analysis | 5 | ⬜ |
+| 93 | DNS intelligence | 5 | ⬜ |
+| 94 | Certificate monitoring | 5 | ⬜ |
+| 95 | CVE intelligence | 5 | ⬜ NVD feed |
+| 96 | Security event correlation | 5 | ⬜ |
+| 97 | SIEM integration | 6 | ⬜ |
+| 98 | EDR and XDR integration | 6 | ⬜ |
+| 99 | Security alert visualization | 5 | ⬜ |
+| 100 | Historical security event analysis | 5 | ⬜ |
+
+## Module 8 — Event Detection and Alerting (13)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 101 | Custom detection rules | 1 | ✅ AlertRule table + rules engine + seed rules |
+| 102 | Motion-based alerts | 2 | ⬜ |
+| 103 | Environmental hazard alerts | 1 | ✅ severe-weather + quake rules seeded (fired on real M5.1) |
+| 104 | Camera offline alerts | 2 | ⬜ |
+| 105 | Network anomaly alerts | 5 | ⬜ |
+| 106 | System health alerts | 6 | ⬜ |
+| 107 | Event severity classification | 1 | ✅ 5-level severity scale applied by collectors |
+| 108 | Alert deduplication | 1 | 🚧 per-rule dedup window (basic path exercised) |
+| 109 | Event acknowledgment | 1 | 🚧 acknowledge endpoint (UI in later phase) |
+| 110 | Alert history | 1 | ✅ alerts table + inbox API |
+| 111 | Desktop notifications | 6 | ⬜ ntfy / Apprise |
+| 112 | Webhook notifications | 6 | ⬜ |
+| 113 | Automated incident report generation | 6 | ⬜ (AI-assisted in Phase 3) |
+
+## Module 9 — Intelligence Investigation Workspace (13)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 114 | Interactive relationship graphs | 6 | ⬜ Cytoscape.js |
+| 115 | Event correlation graphs | 6 | ⬜ |
+| 116 | Investigation case management | 6 | ⬜ |
+| 117 | Evidence attachment | 6 | ⬜ |
+| 118 | Analyst notes | 6 | ⬜ |
+| 119 | Event bookmarks | 6 | ⬜ |
+| 120 | Timeline reconstruction | 6 | ⬜ |
+| 121 | Source attribution | 6 | ⬜ |
+| 122 | Search and filtering | 3 | ⬜ FTS5 + semantic (Phase 3) |
+| 123 | Intelligence confidence levels | 3 | ⬜ |
+| 124 | Investigation history | 6 | ⬜ |
+| 125 | Report exporting | 6 | ⬜ JSON/CSV/PDF |
+| 126 | Evidence integrity verification | 6 | ⬜ SHA-256 |
+
+## Module 10 — Data Management and Security (16)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 127 | Local database | 1 | ✅ SQLite (WAL) + SQLAlchemy 2 + Alembic |
+| 128 | Full-text search | 1 | 🚧 FTS5 virtual table + sync triggers (API in Phase 3) |
+| 129 | Historical event storage | 1 | ✅ events store with universal schema (verified) |
+| 130 | Data normalization | 1 | ✅ feed normalizers produce unified Event schema |
+| 131 | Duplicate detection | 1 | 🚧 dedup_key unique index + collector-side filtering |
+| 132 | Automatic database backups | 6 | ⬜ Litestream |
+| 133 | Configurable retention policies | 1 | 🚧 retention_days setting + maintenance job |
+| 134 | JSON, CSV and PDF exports | 6 | ⬜ |
+| 135 | User authentication | 1 | ✅ fastapi-users JWT (login verified) |
+| 136 | Role-based access control | 6 | ⬜ admin/analyst/viewer |
+| 137 | Audit logging | 6 | ⬜ |
+| 138 | Data encryption | 6 | ⬜ |
+| 139 | API authentication | 1 | 🚧 JWT bearer endpoints mounted (endpoints open in dev) |
+| 140 | Privacy controls | 2 | ⬜ privacy masking integration |
+| 141 | Data deletion management | 6 | ⬜ |
+| 142 | Data source permission management | 1 | 🚧 sources registry with enabled toggle |
+
+
+## Module 11 — Simulation Engine (10)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 143 | Simulated satellite feeds | 4 | ⬜ |
+| 144 | Synthetic camera networks | 4 | ⬜ |
+| 145 | Simulated global security incidents | 4 | ⬜ |
+| 146 | Virtual asset movement | 4 | ⬜ NumPy-vectorized trajectories |
+| 147 | Geographic event playback | 4 | ⬜ |
+| 148 | Simulated emergency scenarios | 4 | ⬜ |
+| 149 | Artificial intelligence demonstrations | 4 | ⬜ |
+| 150 | Synthetic intelligence generation | 4 | ⬜ |
+| 151 | Demonstration mode | 4 | ⬜ |
+| 152 | Scenario editor | 4 | ⬜ |
+
+## Module 12 — System Administration (14)
+
+| # | Feature | Phase | Status |
+|---|---|---|---|
+| 153 | CPU utilization monitoring | 6 | ⬜ psutil (+ Grafana optional) |
+| 154 | GPU utilization monitoring | 6 | ⬜ |
+| 155 | RAM monitoring | 6 | ⬜ |
+| 156 | Storage monitoring | 6 | ⬜ |
+| 157 | AI inference performance | 3 | ⬜ |
+| 158 | Data source availability | 1 | ✅ source health tracking + online stats (verified) |
+| 159 | API request monitoring | 6 | ⬜ |
+| 160 | Module management | 6 | ⬜ |
+| 161 | Plugin management | 6 | ⬜ |
+| 162 | Background task management | 6 | ⬜ |
+| 163 | System logs | 1 | 🚧 structured logging (backend) |
+| 164 | Configuration management | 6 | ⬜ pydantic-settings based |
+| 165 | Model management | 3 | ⬜ ONNX model registry |
+| 166 | Offline operation | 6 | ⬜ local-first stack by design |
+
+---
+
+## Count
+
+| Module | Features |
+|---|---|
+| 1. Global Intelligence Dashboard | 12 |
+| 2. Computer Vision Engine | 14 |
+| 3. Camera Management | 15 |
+| 4. Geospatial Intelligence | 15 |
+| 5. Public Data Intelligence | 12 |
+| 6. AI Intelligence Engine | 16 |
+| 7. Cyber Intelligence | 16 |
+| 8. Event Detection and Alerting | 13 |
+| 9. Intelligence Investigation Workspace | 13 |
+| 10. Data Management and Security | 16 |
+| 11. Simulation Engine | 10 |
+| 12. System Administration | 14 |
+| **Total** | **166** |

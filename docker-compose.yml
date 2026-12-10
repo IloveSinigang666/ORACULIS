@@ -1,0 +1,63 @@
+name: oraculis
+
+services:
+  backend:
+    build: ./backend
+    container_name: oraculis-backend
+    ports:
+      - "8000:8000"
+    environment:
+      ORACULIS_DATABASE_URL: sqlite+aiosqlite:////app/data/oraculis.db
+      ORACULIS_SECRET_KEY: ${ORACULIS_SECRET_KEY:-dev-secret-change-me}
+      ORACULIS_FIRST_SUPERUSER_EMAIL: ${ORACULIS_FIRST_SUPERUSER_EMAIL:-admin@oraculis.app}
+      ORACULIS_FIRST_SUPERUSER_PASSWORD: ${ORACULIS_FIRST_SUPERUSER_PASSWORD:-oraculis-admin}
+      ORACULIS_CORS_ORIGINS: '["http://localhost:5173"]'
+    volumes:
+      - oraculis-data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    container_name: oraculis-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Optional: local LLM runtime (Phase 3 — AI Engine)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: oraculis-ollama
+    profiles: ["ai"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+    restart: unless-stopped
+
+  # Optional: spatial database upgrade path (deferred — see ADR-002)
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: oraculis-postgres
+    profiles: ["postgres"]
+    environment:
+      POSTGRES_DB: oraculis
+      POSTGRES_USER: oraculis
+      POSTGRES_PASSWORD: oraculis
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+volumes:
+  oraculis-data:
+  ollama:
+  pgdata:
