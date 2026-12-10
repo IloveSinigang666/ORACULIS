@@ -108,6 +108,13 @@ async def _migrate_columns() -> None:
 
     needed = {
         "sources": [("reliability", "REAL NOT NULL DEFAULT 0.7")],
+        "cameras": [
+            ("record_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("pre_event_seconds", "INTEGER NOT NULL DEFAULT 5"),
+            ("post_event_seconds", "INTEGER NOT NULL DEFAULT 10"),
+            ("enhance_enabled", "BOOLEAN NOT NULL DEFAULT 0"),
+            ("mediamtx_path", "VARCHAR(64)"),
+        ],
     }
     async with SessionLocal() as session:
         for table, columns in needed.items():

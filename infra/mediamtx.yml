@@ -1,18 +1,33 @@
-# MediaMTX configuration — PLACEHOLDER for Phase 2 (Camera Management).
-# See https://github.com/bluenviron/mediamtx and docs/adr/ADR-004-mediamtx-over-custom-go.md
+# MediaMTX configuration — ORACULIS streaming sidecar (ADR-004/007).
 #
-# Planned ORACULIS integration:
-#   - backend generates per-camera path entries (authorized sources only)
-#   - external authentication hook points at the ORACULIS API
-#   - WebRTC output for the multi-camera dashboard; recordings for event clips
+# Local dev:  download the binary (backend/scripts/download_mediamtx.py), then
+#             mediamtx infra/mediamtx.yml
+# Docker:     docker compose --profile streaming up
+#
+# ORACULIS registers RTSP cameras as dynamic paths via the HTTP API
+# (ORACULIS_MEDIAMTX_API_URL), enabling restream + WebRTC + HLS.
 
 logLevel: info
+
+# Control API used by the ORACULIS backend
 api: yes
-apiAddress: 127.0.0.1
-apiPort: 9997
+apiAddress: :9997
+
+# RTSP ingest/serve
+rtsp: yes
+rtspAddress: :8554
+
+# WebRTC (WHEP) — sub-second browser playback
+webrtc: yes
+webrtcAddress: :8889
+
+# HLS — fallback playback + VOD
+hls: yes
+hlsAddress: :8888
+hlsVariant: lowLatency
 
 paths:
-  # Cameras are registered dynamically by the ORACULIS backend in Phase 2.
-  # Example shape:
-  # cam1:
-  #   source: rtsp://user:pass@192.168.1.10:554/stream1
+  # Cameras are registered dynamically by the ORACULIS backend via the API.
+  # Manual example:
+  # test:
+  #   source: rtsp://192.168.1.10:554/stream1

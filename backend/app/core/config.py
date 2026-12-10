@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     correlation_distance_km: float = 200.0
     correlation_time_minutes: int = 360
 
+    # --- MediaMTX (Phase 2 completion) ---
+    # When set (e.g. http://localhost:9997), RTSP cameras are registered as
+    # MediaMTX paths for restream/WebRTC/HLS (ADR-004/007). Empty = disabled.
+    mediamtx_api_url: str = ""
+    mediamtx_public_url: str = ""  # e.g. http://localhost:8889 — surfaced to the UI
+
     @property
     def opensky_bbox_tuple(self) -> tuple[float, float, float, float]:
         parts = [float(p) for p in self.opensky_bbox.split(",")]

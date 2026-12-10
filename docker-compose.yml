@@ -31,6 +31,20 @@ services:
       - backend
     restart: unless-stopped
 
+  # Optional: MediaMTX streaming sidecar — RTSP restream + WebRTC + HLS
+  # (Phase 2 completion; set ORACULIS_MEDIAMTX_API_URL on the backend to enable)
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: oraculis-mediamtx
+    profiles: ["streaming"]
+    ports:
+      - "8554:8554"
+      - "8888:8888"
+      - "8889:8889"
+    volumes:
+      - ./infra/mediamtx.yml:/mediamtx.yml
+    restart: unless-stopped
+
   # Optional: local LLM runtime (Phase 3 — AI Engine)
   ollama:
     image: ollama/ollama:latest

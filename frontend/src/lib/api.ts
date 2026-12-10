@@ -73,7 +73,35 @@ export interface CameraInfo {
   motion_cooldown_sec: number
   detection_interval_sec: number
   target_fps: number
+  record_enabled: boolean
+  pre_event_seconds: number
+  post_event_seconds: number
+  enhance_enabled: boolean
+  mediamtx_path: string | null
   running: boolean
+}
+
+export interface CameraStatus {
+  camera_id: string
+  status: string
+  running: boolean
+  stats: {
+    measured_fps: number
+    width: number | null
+    height: number | null
+    obstruction: string | boolean | null
+    drops: number
+  } | null
+  mediamtx: { enabled: boolean; webrtc_url: string | null }
+}
+
+export interface RecordingInfo {
+  id: string
+  camera_id: string
+  trigger: string
+  started_at: string
+  duration_sec: number
+  size_bytes: number
 }
 
 export interface PrivacyMask {
@@ -96,6 +124,9 @@ export interface CameraCreatePayload {
   detection_interval_sec?: number
   target_fps?: number
   privacy_masks?: PrivacyMask[]
+  record_enabled?: boolean
+  enhance_enabled?: boolean
+  mediamtx_path?: string
 }
 
 // AI Engine (Phase 3)
@@ -188,6 +219,12 @@ export const api = {
   deleteCamera: (id: string) => sendJson<{ deleted: boolean }>('DELETE', `/api/v1/cameras/${id}`),
   startCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/start`),
   stopCamera: (id: string) => postJson<CameraInfo>(`/api/v1/cameras/${id}/stop`),
+  cameraStatus: (id: string) => getJson<CameraStatus>(`/api/v1/cameras/${id}/status`),
+  recordings: (id: string) => getJson<RecordingInfo[]>(`/api/v1/cameras/${id}/recordings`),
+  recordNow: (id: string, seconds = 10) =>
+    postJson<{ recording: boolean }>(`/api/v1/cameras/${id}/record?seconds=${seconds}`),
+  recordingUrl: (cameraId: string, recordingId: string) =>
+    `/api/v1/cameras/${cameraId}/recordings/${recordingId}/download`,
 
   // AI engine (Phase 3)
   aiStatus: () => getJson<AIStatus>('/api/v1/ai/status'),

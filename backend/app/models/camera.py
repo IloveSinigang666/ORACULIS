@@ -46,6 +46,16 @@ class Camera(Base):
     detection_interval_sec: Mapped[int] = mapped_column(Integer, default=15)
     target_fps: Mapped[int] = mapped_column(Integer, default=10)
 
+    # --- Phase 2 completion: recording, enhancement ---
+    # Event-triggered recording (#36, #41): clip = pre-buffer + post-seconds
+    record_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    pre_event_seconds: Mapped[int] = mapped_column(Integer, default=5)
+    post_event_seconds: Mapped[int] = mapped_column(Integer, default=10)
+    # Image enhancement (#26): CLAHE contrast boost before the pipeline
+    enhance_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Optional MediaMTX path name for restream/WebRTC (ADR-007)
+    mediamtx_path: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     @property

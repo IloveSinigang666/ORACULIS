@@ -5,7 +5,7 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 | Phase | Scope | Features | Exit criteria | Status |
 |---|---|---|---|---|
 | **1. Foundation** | Repo scaffold (uv + pnpm), core event bus, SQLite + FTS5 schema, fastapi-users auth, dashboard shell (MapLibre + SSE feed), 3 feeds (quakes, weather, flights) on APScheduler, alerts basics | ~25 | Live map with real-time events from 3 public sources, Dockerized | ✅ **Done (backend verified; UI visual check pending)** |
-| **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | 🚧 **In progress** — core pipeline E2E verified; MediaMTX/WebRTC + remaining CV features next |
+| **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | ✅ **Done** — recording/obstruction/enhancement/MediaMTX verified; webcam visual check pending |
 | **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ✅ **Done** — E2E verified with llama3.2:1b; multimodal/video deferred |
 | **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | ⬜ |
 | **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ⬜ |
@@ -41,7 +41,17 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] Cameras page (live grid, form, controls) + camera map markers
 - [x] 22/22 tests · E2E: synthetic-video motion events, dead-RTSP offline alert, MJPEG streaming
 - [ ] Visual check: webcam feed with real YOLO boxes on this machine
-- [ ] MediaMTX integration (restream + WebRTC low-latency view) — remaining Phase 2 scope
+
+### Phase 2 completion
+
+- [x] Event-triggered recording: ring-buffer pre/post clips (#36) + recordings store + browser playback (#41, #35)
+- [x] Camera obstruction detection (#25): dark/bright/flat/frozen checks → events + stats badge
+- [x] Image enhancement (#26): per-camera CLAHE toggle
+- [x] Quality/FPS monitoring (#38, #39): live stats endpoint + UI badges
+- [x] MediaMTX integration (ADR-004/007): dynamic path sync via v1 config API (add/edit/delete verified),
+      docker-compose `streaming` profile, download script, WebRTC (WHEP) player toggle
+- [x] E2E: motion clip 18.8s/937KB recorded + downloaded; dark cam → obstruction event;
+      measured_fps 9.3 vs target 10; mediamtx-probe path registered/removed via ORACULIS
 
 ### Phase 3 additions
 

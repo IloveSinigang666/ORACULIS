@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import uuid as uuid_module
+from pathlib import Path
 from uuid import UUID
 
 import cv2
@@ -13,10 +14,13 @@ from fastapi.responses import StreamingResponse, Response
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
+from app.core.config import settings
 from app.models import Camera, Source
+from app.models.report import Recording
+from app.modules.vision import mediamtx
 from app.modules.vision.manager import camera_manager
 from app.modules.vision.persist import ensure_camera_source
-from app.schemas.camera import CameraCreate, CameraOut, CameraUpdate
+from app.schemas.camera import CameraCreate, CameraOut, CameraUpdate, RecordingOut
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +81,7 @@ async def create_camera(payload: CameraCreate, session: SessionDep) -> CameraOut
 
     if camera.enabled:
         await camera_manager.start_camera(camera)
+    await mediamtx.register_path(camera)
 
     item = CameraOut.model_validate(camera)
     item.running = camera.id in camera_manager.running_ids()
@@ -103,6 +108,7 @@ async def update_camera(camera_id: UUID, payload: CameraUpdate, session: Session
 
     # Config changes (or enable/disable) require a worker restart.
     await camera_manager.start_camera(camera)
+    await mediamtx.register_path(camera)
 
     item = CameraOut.model_validate(camera)
     item.running = camera.id in camera_manager.running_ids()
@@ -113,6 +119,7 @@ async def update_camera(camera_id: UUID, payload: CameraUpdate, session: Session
 async def delete_camera(camera_id: UUID, session: SessionDep) -> dict:
     camera = await _get_camera_or_404(session, camera_id)
     await camera_manager.stop_camera(camera_id)
+    await mediamtx.delete_path(camera)
 
     # remove backing source row
     source = (
@@ -148,6 +155,75 @@ async def stop_camera(camera_id: UUID, session: SessionDep) -> CameraOut:
     item = CameraOut.model_validate(camera)
     item.running = False
     return item
+
+
+@router.get("/{camera_id}/status")
+async def camera_status(camera_id: UUID, session: SessionDep) -> dict:
+    """Live worker stats: measured FPS, resolution, obstruction state (#25, #38, #39)."""
+    camera = await _get_camera_or_404(session, camera_id)
+    worker = camera_manager.get_worker(camera_id)
+    return {
+        "camera_id": str(camera_id),
+        "status": camera.status,
+        "running": worker is not None and worker.running,
+        "stats": dict(worker.stats) if worker is not None else None,
+        "mediamtx": {
+            "enabled": mediamtx.enabled(),
+            "webrtc_url": mediamtx.webrtc_url(camera),
+        },
+    }
+
+
+@router.post("/{camera_id}/record")
+async def record_now(camera_id: UUID, session: SessionDep, seconds: int = 10) -> dict:
+    """Trigger a manual clip (#36)."""
+    camera = await _get_camera_or_404(session, camera_id)
+    worker = camera_manager.get_worker(camera_id)
+    if worker is None or not worker.running:
+        raise HTTPException(status_code=409, detail="Camera is not running")
+    ok = worker.trigger_manual_clip(max(2, min(seconds, 60)))
+    if not ok:
+        raise HTTPException(status_code=409, detail="Could not start clip")
+    return {"recording": True, "seconds": max(2, min(seconds, 60))}
+
+
+@router.get("/{camera_id}/recordings", response_model=list[RecordingOut])
+async def list_recordings(camera_id: UUID, session: SessionDep) -> list[RecordingOut]:
+    await _get_camera_or_404(session, camera_id)
+    rows = (
+        await session.execute(
+            select(Recording)
+            .where(Recording.camera_id == camera_id)
+            .order_by(Recording.started_at.desc())
+            .limit(100)
+        )
+    ).scalars().all()
+    return [RecordingOut.model_validate(r) for r in rows]
+
+
+@router.get("/{camera_id}/recordings/{recording_id}/download")
+async def download_recording(camera_id: UUID, recording_id: UUID, session: SessionDep) -> Response:
+    await _get_camera_or_404(session, camera_id)
+    recording = (
+        await session.execute(
+            select(Recording).where(
+                Recording.id == recording_id, Recording.camera_id == camera_id
+            )
+        )
+    ).scalar_one_or_none()
+    if recording is None:
+        raise HTTPException(status_code=404, detail="Recording not found")
+    path = Path(recording.path)
+    if not path.exists():
+        raise HTTPException(status_code=410, detail="Recording file missing")
+    return Response(
+        content=path.read_bytes(),
+        media_type="video/mp4",
+        headers={
+            "Content-Disposition": f'inline; filename="{path.name}"',
+            "Accept-Ranges": "none",
+        },
+    )
 
 
 @router.get("/{camera_id}/snapshot.jpg")

@@ -40,8 +40,8 @@ Legend:
 | 22 | OCR | 2 | ⬜ PaddleOCR / RapidOCR |
 | 23 | Scene change detection | 2 | ⬜ |
 | 24 | Object tracking | 2 | 🚧 IoU tracker with stable IDs (ByteTrack swap later) |
-| 25 | Camera obstruction detection | 2 | ⬜ |
-| 26 | Image enhancement | 2 | ⬜ |
+| 25 | Camera obstruction detection | 2 | ✅ dark/bright/flat/frozen checks + events (E2E verified) |
+| 26 | Image enhancement | 2 | ✅ per-camera CLAHE toggle pre-pipeline |
 
 ## Module 3 — Camera Management (15)
 
@@ -149,7 +149,7 @@ Legend:
 | 101 | Custom detection rules | 1 | ✅ AlertRule table + rules engine + seed rules |
 | 102 | Motion-based alerts | 2 | ✅ motion events + seeded rule (E2E verified) |
 | 103 | Environmental hazard alerts | 1 | ✅ severe-weather + quake rules seeded (fired on real M5.1) |
-| 104 | Camera offline alerts | 2 | ✅ offline events + seeded rule (E2E verified) |
+| 104 | Camera offline alerts | 2 | ✅ offline events + seeded rule (E2E verified); obstruction alerts too |
 | 105 | Network anomaly alerts | 5 | ⬜ |
 | 106 | System health alerts | 6 | ⬜ |
 | 107 | Event severity classification | 1 | ✅ 5-level severity scale applied by collectors |

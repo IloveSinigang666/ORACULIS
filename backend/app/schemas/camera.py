@@ -23,6 +23,11 @@ class CameraBase(BaseModel):
     motion_cooldown_sec: int = 60
     detection_interval_sec: int = 15
     target_fps: int = 10
+    record_enabled: bool = False
+    pre_event_seconds: int = 5
+    post_event_seconds: int = 10
+    enhance_enabled: bool = False
+    mediamtx_path: str | None = None
 
     @field_validator("camera_type")
     @classmethod
@@ -52,6 +57,11 @@ class CameraUpdate(BaseModel):
     motion_cooldown_sec: int | None = None
     detection_interval_sec: int | None = None
     target_fps: int | None = None
+    record_enabled: bool | None = None
+    pre_event_seconds: int | None = None
+    post_event_seconds: int | None = None
+    enhance_enabled: bool | None = None
+    mediamtx_path: str | None = None
 
 
 class CameraOut(BaseModel):
@@ -76,8 +86,28 @@ class CameraOut(BaseModel):
     motion_cooldown_sec: int
     detection_interval_sec: int
     target_fps: int
+    record_enabled: bool = False
+    pre_event_seconds: int = 5
+    post_event_seconds: int = 10
+    enhance_enabled: bool = False
+    mediamtx_path: str | None = None
     running: bool = False
 
     @field_serializer("last_frame_at")
     def _ser_dt(self, dt: datetime | None) -> str | None:
         return iso_utc(dt) if dt else None
+
+
+class RecordingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    camera_id: uuid.UUID
+    trigger: str
+    started_at: datetime
+    duration_sec: float
+    size_bytes: int
+
+    @field_serializer("started_at")
+    def _ser_dt(self, dt: datetime) -> str:
+        return iso_utc(dt)
