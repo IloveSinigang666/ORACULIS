@@ -18,8 +18,8 @@ Legend:
 | 5 | Environmental heatmaps | 4 | ✅ built-in MapLibre heatmap layer (severity-weighted) |
 | 6 | Active camera locations | 2 | 🚧 tracked world cams on map; full catalog globe at /worldcams |
 | 7 | Connected asset visualization | 4 | ⬜ |
-| 8 | Geographic clustering | 4 | ⬜ deck.gl cluster layer |
-| 9 | Historical event timeline | 4 | ⬜ |
+| 8 | Geographic clustering | 4 | ✅ client-side cluster bubbles (World Cams globe) |
+| 9 | Historical event timeline | 4 | ✅ histogram + brush scrubber + replay on dashboard |
 | 10 | Live system statistics | 1 | ✅ stats API + bar (events 24h, sources, alerts) |
 | 11 | Customizable dashboard widgets | 6 | ⬜ |
 | 12 | Geographic layer management | 4 | ⬜ |
@@ -73,8 +73,8 @@ Legend:
 | 45 | Terrain visualization | 4 | ⬜ CesiumJS only if needed (ADR-006) |
 | 46 | Street maps | 1 | ✅ CARTO Voyager basemap toggle |
 | 47 | Building footprint visualization | 4 | ⬜ |
-| 48 | Geographic distance measurement | 4 | ⬜ |
-| 49 | Area measurement | 4 | ⬜ |
+| 48 | Geographic distance measurement | 4 | ✅ map click-to-measure (haversine km) |
+| 49 | Area measurement | 4 | ✅ polygon measure (spherical km²) |
 | 50 | Geographic event correlation | 5 | ⬜ |
 | 51 | Infrastructure mapping | 4 | ⬜ |
 | 52 | Geographic boundary visualization | 4 | ⬜ |

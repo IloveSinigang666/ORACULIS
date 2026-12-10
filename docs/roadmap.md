@@ -67,6 +67,15 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] 45/45 tests · E2E with live Ollama: LLM search intent, summaries, chat, report+export,
       semantic search (embeddings backfilled), correlation group persisted
 
+### Phase 4 deferred items landed
+
+- [x] Historical event timeline (#9): histogram + brush scrubber + replay on
+      the dashboard; events API gained a bounded `since`+`until` window
+- [x] Distance + area measurement (#48, #49): click-to-measure on the map
+      (haversine km, spherical-excess km²)
+- [x] Geographic clustering (#8): MapLibre cluster bubbles on the World Cams
+      globe (client-side, no deck.gl needed)
+
 ### Windy world-camera globe (post-Phase-4 addition)
 
 - [x] `windy` catalog sync: budgeted quadtree sweep of the Windy Webcams API
