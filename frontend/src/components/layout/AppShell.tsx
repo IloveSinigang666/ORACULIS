@@ -7,10 +7,11 @@ const NAV_ITEMS = [
   { to: '/cameras', label: 'Cameras', phase: null },
   { to: '/ai', label: 'AI Engine', phase: null },
   { to: '/simulation', label: 'Simulation', phase: null },
+  { to: '/cyber', label: 'Cyber', phase: null },
+  { to: '/cases', label: 'Cases', phase: null },
+  { to: '/admin', label: 'Admin', phase: null },
   { to: '/geoint', label: 'GEOINT', phase: '4' },
-  { to: '/cyber', label: 'Cyber', phase: '5' },
   { to: '/alerts', label: 'Alerts', phase: '1+' },
-  { to: '/admin', label: 'Admin', phase: '6' },
 ]
 
 export function AppShell() {
