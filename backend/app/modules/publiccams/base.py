@@ -74,7 +74,14 @@ def _register(spec: SourceSpec) -> SourceSpec:
 
 # Import adapters so their @register calls run. Keep last to avoid cycles.
 def _load_adapters() -> None:
-    from app.modules.publiccams import caltrans, cars511  # noqa: F401
+    from app.modules.publiccams import (  # noqa: F401
+        caltrans,
+        cars511,
+        digitraffic,
+        tdx,
+        tfl,
+        wsdot,
+    )
 
 
 REGISTRY: dict[str, SourceSpec] = {}
@@ -239,6 +246,8 @@ async def run_source_sync(key: str, *, transport: httpx.AsyncBaseTransport | Non
     spec = get_source(key)
     if spec is None:
         return {"ok": False, "error": f"unknown source '{key}'"}
+    if not spec.enabled:
+        return {"ok": False, "error": f"source '{key}' is disabled (credentials not configured)"}
     async with _INGEST_LOCK:
         return await _sync_locked(spec, transport=transport)
 
@@ -319,6 +328,22 @@ async def sync_all_due(*, force: bool = False) -> list[dict]:
                 continue
         results.append(await run_source_sync(spec.key))
     return results
+
+
+async def seed_registry_rows() -> None:
+    """Create a CameraSource row for every registered spec (panel visibility).
+
+    Keyed sources that are missing credentials show up disabled with a hint
+    instead of silently not existing.
+    """
+    async with SessionLocal() as session:
+        for spec in REGISTRY.values():
+            row = await _ensure_source_row(session, spec)
+            if not spec.enabled:
+                row.enabled = False
+                if not row.last_error:
+                    row.last_error = "waiting for credentials (see .env.example)"
+        await session.commit()
 
 
 def schedule_sync_all() -> None:

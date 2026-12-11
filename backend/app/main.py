@@ -39,6 +39,16 @@ async def lifespan(app: FastAPI):
 
     await run_startup_seeds()
 
+    # Phase 7: surface every registered public-cam source in the panel,
+    # including keyed ones still waiting for credentials.
+    if settings.publiccams_enabled:
+        from app.modules.publiccams.base import seed_registry_rows
+
+        try:
+            await seed_registry_rows()
+        except Exception:  # noqa: BLE001 - panel visibility must not block boot
+            logger.exception("publiccam registry seed failed")
+
     scheduler = None
     if settings.start_scheduler:
         scheduler = create_scheduler()

@@ -137,6 +137,53 @@ def test_cars_normalization() -> None:
     assert row["in_service"] is True
 
 
+DIGITRAFFIC_STATION = {
+    "type": "Feature",
+    "id": "C01503",
+    "geometry": {"type": "Point", "coordinates": [23.99616, 60.05374, 0.0]},
+    "properties": {
+        "id": "C01503",
+        "name": "kt51_Inkoo",
+        "collectionStatus": "GATHERING",
+        "presets": [
+            {"id": "C0150301", "inCollection": True},
+            {"id": "C0150302", "inCollection": True},
+            {"id": "C0150309", "inCollection": False},
+        ],
+    },
+}
+
+
+def test_digitraffic_normalization() -> None:
+    from app.modules.publiccams.digitraffic import _normalize_station
+
+    rows = _normalize_station(DIGITRAFFIC_STATION)
+    assert len(rows) == 2  # the out-of-collection preset is skipped
+    first = rows[0]
+    assert first["native_id"] == "C0150301"
+    assert first["still_url"] == "https://weathercam.digitraffic.fi/C0150301.jpg"
+    assert first["media_kind"] == "snapshot"
+    assert first["attribution"].startswith("Fintraffic")
+    assert first["lat"] == pytest.approx(60.05374)
+
+
+def test_keyed_sources_disabled_without_credentials(monkeypatch) -> None:
+    from app.core.config import settings
+    from app.modules.publiccams import get_source
+
+    monkeypatch.setattr(settings, "tfl_app_key", "")
+    monkeypatch.setattr(settings, "wsdot_access_code", "")
+    monkeypatch.setattr(settings, "tdx_client_id", "")
+    monkeypatch.setattr(settings, "tdx_client_secret", "")
+    # Registry enabled-flags are set from settings at import time — reload specs.
+    for spec_key in ("tfl", "wsdot", "tdx"):
+        assert get_source(spec_key).enabled is False
+
+    result = asyncio.run(run_source_sync("tfl"))
+    assert result["ok"] is False
+    assert "disabled" in result["error"]
+
+
 @pytest.mark.usefixtures("_clean_publiccams")
 def test_sync_dedupe_and_alias() -> None:
     async def seed_windy():

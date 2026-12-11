@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     publiccams_enabled: bool = True
     publiccam_probe_interval: int = 300
     publiccam_probe_batch: int = 150
+    # Keyed agency feeds (free keys) — sources stay disabled until set
+    tfl_app_key: str = ""
+    wsdot_access_code: str = ""
+    tdx_client_id: str = ""
+    tdx_client_secret: str = ""
 
     # --- AI engine (Phase 3) ---
     ollama_base_url: str = "http://localhost:11434"

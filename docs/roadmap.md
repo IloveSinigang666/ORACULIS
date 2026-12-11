@@ -140,6 +140,24 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] Public snapshot cams are trackable into the YOLO pipeline (same world-cam
       path); Sources panel shows registry state with manual sync
 - [x] Globe total after merge: ~68.9k cams across Windy + agencies
+
+### Phase 7 wave 2 — Europe + keyed agency feeds
+
+- [x] **Fintraffic (Digitraffic) adapter** — Finland weather cams, CC BY 4.0,
+      open GeoJSON: 2,269 preset cameras (stills, live-verified 200 image/jpeg)
+- [x] Keyed adapters following the Windy pattern (disabled until credentials
+      are set, then visible in the Sources panel with a hint):
+      **TfL JamCams** (`ORACULIS_TFL_APP_KEY`, anonymous access now 403s),
+      **WSDOT highway cams** (`ORACULIS_WSDOT_ACCESS_CODE`),
+      **Taiwan MOTC TDX** (`ORACULIS_TDX_CLIENT_ID/SECRET`, OAuth
+      client-credentials with dataset-path discovery, ~11k cams expected)
+- [x] Registry seeding at boot: every registered source appears in the panel,
+      keyed ones marked "waiting for credentials" instead of being invisible
+- [x] Probed and ruled out (documented): CARS platform exists only for the
+      states we already cover (DNS-level), TxDOT/VA serve SPA shells, Norway/
+      Czech endpoints unavailable, TfL anonymous 403 — keyed adapter built
+- [x] Merged globe total after wave 2: ~71.2k cams; ingest serialized with
+      chunked transactions after a live SQLite lock-starvation bug was caught
 - [x] Vision pipeline: HTTP image-poll capture path for world cams (stills
       re-read every `ORACULIS_WORLDCAM_POLL_SECONDS`, detection-only)
 - [x] World Cams page: dark globe, cluster bubbles (66k+ cams), search +
