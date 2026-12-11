@@ -11,6 +11,7 @@ from app.api.v1 import (
     events,
     geo,
     notify,
+    publiccams,
     simulation,
     workspace,
     sources,
@@ -33,4 +34,5 @@ api_router.include_router(cyber.router)
 api_router.include_router(cases.router)
 api_router.include_router(admin.router)
 api_router.include_router(worldcams.router)
+api_router.include_router(publiccams.router)
 api_router.include_router(workspace.router)

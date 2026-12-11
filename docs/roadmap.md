@@ -120,6 +120,26 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] In-app live viewing: the cam panel embeds the Windy player (iframe) and
       tracked cams can show the ORACULIS vision-pipeline snapshot feed —
       no redirect to windy.com required
+
+### Phase 7 — public agency camera catalogs
+
+- [x] Multi-source ingest pipeline (the worldcam.io model): `camera_sources`
+      registry with per-source stats (runs, durations, errors, dupes hidden),
+      normalized `public_cameras` table keyed `source:native_id`, and a merged
+      `camera_catalog` view the globe reads — Windy ∪ agency cams as one catalog
+- [x] **Caltrans CWWP2** adapter (12 district files): 3,448 cams, 2,197 with
+      real HLS streams on wzmedia.dot.ca.gov
+- [x] **CARS 511** adapter (api-511x-{st}.carsprogram.org map-features,
+      CORS-open GeoJSON): 2,532 cams, 2,532 with HLS, per-camera DOT attribution
+- [x] 30 m proximity dedupe across sources + windy aliases (98 cross-catalog
+      poles collapsed), chunked write transactions + serialized ingest
+- [x] Liveness probe job (conditional GET rotation → online/offline/stale +
+      stream_ok/last_good_frame_at bookkeeping)
+- [x] Theater viewer gained native **HLS playback** (hls.js) with fullscreen —
+      genuinely smooth live video from agency streams, in-app
+- [x] Public snapshot cams are trackable into the YOLO pipeline (same world-cam
+      path); Sources panel shows registry state with manual sync
+- [x] Globe total after merge: ~68.9k cams across Windy + agencies
 - [x] Vision pipeline: HTTP image-poll capture path for world cams (stills
       re-read every `ORACULIS_WORLDCAM_POLL_SECONDS`, detection-only)
 - [x] World Cams page: dark globe, cluster bubbles (66k+ cams), search +

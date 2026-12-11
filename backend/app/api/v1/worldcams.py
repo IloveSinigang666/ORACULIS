@@ -1,17 +1,19 @@
-"""World camera catalog API (Windy Webcams).
+"""World camera globe API (Windy + public agency catalogs, merged).
 
-- `GET  /worldcams`            — GeoJSON points for the clustered globe layer
+The globe reads the `camera_catalog` VIEW = Windy catalog ∪ public agency cams
+(Caltrans, CARS 511, …), so clustering, pagination and ETag treat every source
+as one catalog.
+
+- `GET  /worldcams`            — GeoJSON points (paginated)
 - `GET  /worldcams/clusters`   — server-side aggregated clusters (~45 px spacing)
-                                 so the global view loads in ~100 ms
-- `GET  /worldcams/stats`      — catalog/sync status
-- `POST /worldcams/sync`       — kick a background sweep cycle
-- `GET  /worldcams/{id}`       — one cam (panel refresh)
+- `GET  /worldcams/stats`      — Windy sync status
+- `POST /worldcams/sync`       — kick a Windy sweep cycle
+- `GET  /worldcams/{id}`       — one Windy cam (panel detail)
 - `POST /worldcams/{id}/track` — register as a `world` camera -> vision pipeline
 - `DELETE /worldcams/{id}/track`
 
-Hot endpoints (list/clusters) bypass ORM hydration and FastAPI's encoder:
-column-tuple selects + orjson bring 25k features from ~2.4 s to ~0.6 s, and
-ETag revalidation makes repeat loads a ~20 ms 304.
+Public-cam details/tracking live under /publiccams/*; features carry `src` +
+`cid` so the frontend routes to the right detail endpoint.
 """
 
 import logging
@@ -21,11 +23,12 @@ from typing import Any
 
 import orjson
 from fastapi import APIRouter, HTTPException, Query, Request, Response
-from sqlalchemy import Integer, case, cast, func, select
+from sqlalchemy import Integer, cast, func, select
 
 from app.api.deps import SessionDep
 from app.core.config import settings
 from app.models import Camera, Source
+from app.models.catalog_view import CameraCatalogRow, camera_catalog
 from app.models.worldcam import Worldcam, WorldcamCell
 from app.modules.vision import mediamtx
 from app.modules.vision.manager import camera_manager
@@ -49,9 +52,12 @@ WORLD_TRACK_DEFAULTS: dict[str, Any] = {
 
 
 def _feature(cam: Worldcam, *, detailed: bool = True) -> dict[str, Any]:
-    """GeoJSON feature for one cam (detail endpoint only — see `_row_feature`)."""
+    """GeoJSON feature for one Windy cam (detail endpoint)."""
     properties: dict[str, Any] = {
         "id": cam.webcam_id,
+        "cid": f"windy:{cam.webcam_id}",
+        "src": "windy",
+        "mk": "still",
         "n": cam.title,
         "c": ", ".join(x for x in [cam.city, cam.country] if x),
         "s": cam.status,
@@ -70,35 +76,27 @@ def _feature(cam: Worldcam, *, detailed: bool = True) -> dict[str, Any]:
     }
 
 
-# Slim column tuple used by the hot list/clusters endpoints (matches _row_feature).
-_ROW_COLUMNS = (
-    Worldcam.webcam_id,
-    Worldcam.title,
-    Worldcam.city,
-    Worldcam.country,
-    Worldcam.status,
-    Worldcam.view_count,
-    Worldcam.tracked,
-    Worldcam.lon,
-    Worldcam.lat,
-)
-
-
-def _row_feature(row: tuple) -> dict[str, Any]:
-    """Slim GeoJSON feature from a `_ROW_COLUMNS` tuple (no ORM hydration)."""
-    webcam_id, title, city, country, status, views, tracked, lon, lat = row
+def _view_feature(row: CameraCatalogRow) -> dict[str, Any]:
+    """Slim GeoJSON feature from one merged catalog row (no ORM hydration)."""
+    is_windy = row.src == "windy"
+    properties: dict[str, Any] = {
+        "id": row.num_id if is_windy else None,
+        "cid": row.canonical,
+        "src": row.src,
+        "n": row.title,
+        "c": row.place or "",
+        "s": row.status,
+        "v": int(row.views or 0),
+        "mk": row.media,
+        "tr": int(row.tracked or 0),
+    }
+    if not is_windy and row.attribution:
+        properties["at"] = row.attribution
     return {
         "type": "Feature",
-        "id": webcam_id,
-        "properties": {
-            "id": webcam_id,
-            "n": title,
-            "c": ", ".join(x for x in [city, country] if x),
-            "s": status,
-            "v": views,
-            "tr": 1 if tracked else 0,
-        },
-        "geometry": {"type": "Point", "coordinates": [lon, lat]},
+        "id": row.canonical,
+        "properties": properties,
+        "geometry": {"type": "Point", "coordinates": [row.lon, row.lat]},
     }
 
 
@@ -115,11 +113,16 @@ def _catalog_filters(
     bbox: str | None,
     search: str | None,
     live_only: bool,
+    sources: str | None = None,
 ) -> tuple[list[Any], str]:
-    """Shared WHERE conditions + parsed bbox for list/clusters/etag queries."""
-    conditions: list[Any] = [Worldcam.lat.is_not(None), Worldcam.lon.is_not(None)]
+    """Shared WHERE conditions over the merged catalog view."""
+    conditions: list[Any] = [camera_catalog.c.lat.is_not(None), camera_catalog.c.lon.is_not(None)]
     if live_only:
-        conditions.append(Worldcam.status == "active")
+        conditions.append(camera_catalog.c.status == "active")
+    if sources:
+        wanted = [s.strip() for s in sources.split(",") if s.strip()]
+        if wanted:
+            conditions.append(camera_catalog.c.src.in_(wanted))
     if bbox:
         try:
             min_lon, min_lat, max_lon, max_lat = (float(p) for p in bbox.split(","))
@@ -127,20 +130,15 @@ def _catalog_filters(
             raise HTTPException(status_code=422, detail="bbox must be minLon,minLat,maxLon,maxLat") from exc
         conditions.extend(
             [
-                Worldcam.lon >= min_lon,
-                Worldcam.lon <= max_lon,
-                Worldcam.lat >= min_lat,
-                Worldcam.lat <= max_lat,
+                camera_catalog.c.lon >= min_lon,
+                camera_catalog.c.lon <= max_lon,
+                camera_catalog.c.lat >= min_lat,
+                camera_catalog.c.lat <= max_lat,
             ]
         )
     if search:
         like = f"%{search.strip()}%"
-        conditions.append(
-            Worldcam.title.ilike(like)
-            | Worldcam.city.ilike(like)
-            | Worldcam.region.ilike(like)
-            | Worldcam.country.ilike(like)
-        )
+        conditions.append(camera_catalog.c.title.ilike(like) | camera_catalog.c.place.ilike(like))
     return conditions, (bbox or "")
 
 
@@ -152,11 +150,15 @@ async def _catalog_etag(
     """Weak ETag derived from the filtered row count + newest catalog entry."""
     row = (
         await session.execute(
-            select(func.count(), func.max(Worldcam.webcam_id), func.max(Worldcam.synced_at)).where(*conditions)
+            select(
+                func.count(),
+                func.max(camera_catalog.c.refreshed_at),
+                func.max(camera_catalog.c.canonical),
+            ).where(*conditions)
         )
     ).one()
-    stamp = re.sub(r"\W", "", str(row[2]))[:16] if row[2] else "0"
-    return f'W/"wc-{row[0]}-{row[1]}-{stamp}-{hash(request.url.query) & 0xFFFFFFFF:08x}"'
+    stamp = re.sub(r"\W", "", str(row[1]))[:16] if row[1] else "0"
+    return f'W/"cc-{row[0]}-{stamp}-{hash(request.url.query) & 0xFFFFFFFF:08x}"'
 
 
 def _abbrev_count(n: int) -> str:
@@ -177,29 +179,32 @@ async def list_worldcams(
     bbox: str | None = Query(None, description="minLon,minLat,maxLon,maxLat"),
     search: str | None = Query(None, max_length=120),
     live_only: bool = True,
-    limit: int = Query(8000, ge=1, le=25000),
+    sources: str | None = Query(None, description="comma-separated src filter, e.g. windy,caltrans"),
+    limit: int = Query(8000, ge=1, le=30000),
     offset: int = Query(0, ge=0),
 ) -> Response:
-    """Catalog points for the globe cluster layer (ordered by popularity)."""
-    conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only)
+    """Merged catalog points for the globe cluster layer (popularity order)."""
+    conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only, sources=sources)
     etag = await _catalog_etag(session, conditions, request)
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
 
     total = (
-        await session.execute(select(func.count()).select_from(select(Worldcam.webcam_id).where(*conditions).subquery()))
+        await session.execute(
+            select(func.count()).select_from(select(camera_catalog.c.canonical).where(*conditions).subquery())
+        )
     ).scalar_one()
     rows = (
         await session.execute(
-            select(*_ROW_COLUMNS)
+            select(camera_catalog)
             .where(*conditions)
-            .order_by(Worldcam.view_count.desc())
+            .order_by(camera_catalog.c.views.desc(), camera_catalog.c.canonical)
             .offset(offset)
             .limit(limit)
         )
     ).all()
     return _json_response(
-        {"total": total, "type": "FeatureCollection", "features": [_row_feature(row) for row in rows]},
+        {"total": total, "type": "FeatureCollection", "features": [_view_feature(row) for row in rows]},
         etag=etag,
     )
 
@@ -212,44 +217,46 @@ async def worldcam_clusters(
     bbox: str | None = Query(None, description="minLon,minLat,maxLon,maxLat"),
     search: str | None = Query(None, max_length=120),
     live_only: bool = True,
+    sources: str | None = Query(None, description="comma-separated src filter"),
 ) -> Response:
     """Server-side cluster aggregation for the globe (~45 px bubble spacing).
 
     Aggregates non-tracked cams into grid cells sized from the zoom level; a
     cell with one cam stays an individual (clickable) point. Tracked cams are
     never aggregated so they always render as their own white markers.
-    Returns a few hundred/thousand features instead of 60k+ raw points.
     """
-    conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only)
+    conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only, sources=sources)
     etag = await _catalog_etag(session, conditions, request)
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
 
     total = (
-        await session.execute(select(func.count()).select_from(select(Worldcam.webcam_id).where(*conditions).subquery()))
+        await session.execute(
+            select(func.count()).select_from(select(camera_catalog.c.canonical).where(*conditions).subquery())
+        )
     ).scalar_one()
 
     cell = 63.0 / (2**zoom)  # ≈ 45 px at 256 px tiles
-    gx = cast((Worldcam.lon + 180.0) / cell, Integer)
-    gy = cast((Worldcam.lat + 90.0) / cell, Integer)
+    gx = cast((camera_catalog.c.lon + 180.0) / cell, Integer)
+    gy = cast((camera_catalog.c.lat + 90.0) / cell, Integer)
     cluster_rows = (
         await session.execute(
             select(
-                func.avg(Worldcam.lon),
-                func.avg(Worldcam.lat),
+                func.avg(camera_catalog.c.lon),
+                func.avg(camera_catalog.c.lat),
                 func.count(),
-                func.min(Worldcam.webcam_id),
+                func.min(camera_catalog.c.canonical),
             )
-            .where(*conditions, Worldcam.tracked.is_(False))
+            .where(*conditions, camera_catalog.c.tracked == 0)
             .group_by(gx, gy)
         )
     ).all()
 
     features: list[dict[str, Any]] = []
-    single_ids: list[int] = []
-    for avg_lon, avg_lat, count, min_id in cluster_rows:
-        if count == 1 and min_id is not None:
-            single_ids.append(min_id)  # resolved below in one batched query
+    single_canonicals: list[str] = []
+    for avg_lon, avg_lat, count, min_canonical in cluster_rows:
+        if count == 1 and min_canonical is not None:
+            single_canonicals.append(min_canonical)  # resolved below in one batched query
             continue
         features.append(
             {
@@ -262,22 +269,24 @@ async def worldcam_clusters(
             }
         )
 
-    if single_ids:
+    if single_canonicals:
         single_rows = (
             await session.execute(
-                select(*_ROW_COLUMNS).where(*conditions, Worldcam.webcam_id.in_(single_ids))
+                select(camera_catalog).where(
+                    *conditions, camera_catalog.c.canonical.in_(single_canonicals)
+                )
             )
         ).all()
-        by_id = {row[0]: row for row in single_rows}
-        for cam_id in single_ids:
-            if cam_id in by_id:
-                features.append(_row_feature(by_id[cam_id]))
+        by_canonical = {row.canonical: row for row in single_rows}
+        for canonical in single_canonicals:
+            if canonical in by_canonical:
+                features.append(_view_feature(by_canonical[canonical]))
 
     # Tracked cams always render as their own white markers.
     tracked_rows = (
-        await session.execute(select(*_ROW_COLUMNS).where(*conditions, Worldcam.tracked.is_(True)))
+        await session.execute(select(camera_catalog).where(*conditions, camera_catalog.c.tracked == 1))
     ).all()
-    features.extend(_row_feature(row) for row in tracked_rows)
+    features.extend(_view_feature(row) for row in tracked_rows)
 
     return _json_response(
         {"total": total, "type": "FeatureCollection", "features": features},

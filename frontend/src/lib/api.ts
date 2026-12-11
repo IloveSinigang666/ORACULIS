@@ -129,21 +129,27 @@ export interface CameraCreatePayload {
   mediamtx_path?: string
 }
 
-// World camera catalog (Windy Webcams)
-// List responses are slimmed (no thumbnail/player URLs) to keep the 60k+ point
-// globe fast; the single-cam detail endpoint always includes them.
+// World camera catalog (Windy Webcams) — merged view with public agency cams.
+// List responses are slimmed (no media URLs) to keep the 60k+ point globe
+// fast; detail endpoints always include them. `src` routes detail/track calls:
+// 'windy' -> /worldcams/{id}, agency sources -> /publiccams/{cid}.
 export interface WorldcamFeature {
   type: 'Feature'
-  id: number
+  id: number | string
   properties: {
-    id: number
+    id: number | null // Windy webcam_id (null for public cams)
+    cid: string // canonical 'windy:123' | 'caltrans:d7-1069'
+    src: string // windy | caltrans | cars511 | …
     n: string // title
-    c: string // "City, Country"
+    c: string // "City, Country" | route/place
     s: string | null // active | inactive
-    v: number // view count
+    v: number // view count (0 for public cams)
+    mk?: string // media: still | snapshot | hls
+    at?: string // attribution (public cams)
     t?: string | null // thumbnail URL (detail responses only)
     pr?: string | null // higher-res preview still (detail responses only)
-    p?: string | null // player (24h timelapse embed) URL (detail responses only)
+    p?: string | null // player (24h timelapse embed) URL (Windy detail only)
+    stream?: string | null // HLS stream URL (public cams with video)
     camera_id?: string | null // ORACULIS camera when tracked (detail only)
     tr: 0 | 1 // tracked
   }
@@ -436,6 +442,41 @@ export const api = {
     return getJson<WorldcamListResponse>(`/api/v1/worldcams${qs ? `?${qs}` : ''}`)
   },
   worldcam: (webcamId: number) => getJson<WorldcamFeature>(`/api/v1/worldcams/${webcamId}`),
+  publiccamDetail: (canonical: string) =>
+    getJson<WorldcamFeature>(`/api/v1/publiccams/${encodeURIComponent(canonical)}`),
+  trackPubliccam: (canonical: string) =>
+    postJson<{ tracked: boolean; camera: CameraInfo }>(
+      `/api/v1/publiccams/${encodeURIComponent(canonical)}/track`,
+    ),
+  untrackPubliccam: (canonical: string) =>
+    sendJson<{ tracked: boolean }>(
+      'DELETE',
+      `/api/v1/publiccams/${encodeURIComponent(canonical)}/track`,
+    ),
+  publiccamSources: () =>
+    getJson<
+      {
+        key: string
+        name: string
+        licence_kind: string
+        attribution: string
+        enabled: boolean
+        interval_s: number
+        run_count: number
+        last_run_at: string | null
+        last_duration_ms: number | null
+        last_ok_at: string | null
+        last_error: string | null
+        camera_count: number
+        online_count: number
+        live_count: number
+        duplicates_hidden: number
+      }[]
+    >('/api/v1/publiccams/sources'),
+  syncPubliccamSource: (key: string) =>
+    postJson<{ started: boolean; source: string }>(
+      `/api/v1/publiccams/sources/${encodeURIComponent(key)}/sync`,
+    ),
   worldcamStats: () => getJson<WorldcamStats>('/api/v1/worldcams/stats'),
   startWorldcamSync: () => postJson<{ started: boolean; running: boolean }>('/api/v1/worldcams/sync'),
   trackWorldcam: (webcamId: number) =>

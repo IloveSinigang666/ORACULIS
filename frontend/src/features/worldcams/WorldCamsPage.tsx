@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Hls from 'hls.js'
 import maplibregl from 'maplibre-gl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -230,6 +231,7 @@ export function WorldCamsPage() {
   const [search, setSearch] = useState('')
   const [liveOnly, setLiveOnly] = useState(true)
   const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
+  const [sourcesOpen, setSourcesOpen] = useState(false)
   const [selection, setSelection] = useState<WorldcamFeature[]>([])
   const [trackProgress, setTrackProgress] = useState<{ done: number; total: number } | null>(null)
 
@@ -491,7 +493,7 @@ export function WorldCamsPage() {
       for (let i = 0; i < cams.length; i++) {
         setTrackProgress({ done: i + 1, total: cams.length })
         try {
-          await api.trackWorldcam(cams[i].properties.id)
+          await api.trackWorldcam(cams[i].properties.id as number)
           ok += 1
         } catch {
           failed += 1
@@ -543,8 +545,20 @@ export function WorldCamsPage() {
         <span className="h-4 w-px bg-slate-700" />
         <SyncButton stats={stats} onDone={invalidateCameras} />
         <span className="h-4 w-px bg-slate-700" />
+        <button
+          onClick={() => setSourcesOpen((v) => !v)}
+          className={`rounded px-2 py-0.5 text-[10px] ${
+            sourcesOpen ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Sources
+        </button>
+        <span className="h-4 w-px bg-slate-700" />
         <span className="text-[10px] text-slate-500">shift-click: multi-select</span>
       </div>
+
+      {/* Public camera source registry */}
+      {sourcesOpen && <SourcesPanel />}
 
       {/* Selection action bar (camera wall) */}
       {selection.length > 0 && (
@@ -644,25 +658,28 @@ function CamPanel({
   onTracked: () => void
 }) {
   const p = feature.properties
+  const isWindy = p.src === 'windy'
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Theater viewer mode (large overlay): live still / 24h recap / ORACULIS feed.
+  // Theater viewer mode (large overlay): live still / HLS / 24h recap / ORACULIS.
   const [viewer, setViewer] = useState<ViewerMode | null>(null)
 
   // List features are slimmed for the 60k-point globe; pull the detail
   // (thumbnail + preview + player URL) for the panel when it opens.
   const { data: detail } = useQuery({
-    queryKey: ['worldcam-detail', p.id],
-    queryFn: () => api.worldcam(p.id),
+    queryKey: ['worldcam-detail', p.cid],
+    queryFn: () => (isWindy ? api.worldcam(p.id as number) : api.publiccamDetail(p.cid)),
     staleTime: 5 * 60_000,
   })
   const d = detail?.properties
   const thumbnail = d?.t ?? p.t ?? null
   const playerUrl = d?.p ?? p.p ?? null
   const cameraId = d?.camera_id ?? null
+  const mediaKind = d?.mk ?? p.mk ?? 'still'
+  const canTrack = p.tr !== 1 && (isWindy || mediaKind === 'snapshot')
 
   const track = useMutation({
-    mutationFn: () => api.trackWorldcam(p.id),
+    mutationFn: () => (isWindy ? api.trackWorldcam(p.id as number) : api.trackPubliccam(p.cid)),
     onMutate: () => {
       setTracking(true)
       setError(null)
@@ -673,7 +690,8 @@ function CamPanel({
   })
 
   const untrack = useMutation({
-    mutationFn: () => api.untrackWorldcam(p.id),
+    mutationFn: () =>
+      isWindy ? api.untrackWorldcam(p.id as number) : api.untrackPubliccam(p.cid),
     onSuccess: () => onTracked(),
   })
 
@@ -699,7 +717,13 @@ function CamPanel({
           <span className={`rounded px-1.5 py-0.5 ${p.s === 'active' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
             {p.s ?? 'unknown'}
           </span>
-          <span className="text-slate-500">{p.v.toLocaleString()} views</span>
+          {isWindy && <span className="text-slate-500">{p.v.toLocaleString()} views</span>}
+          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-400">{p.src}</span>
+          {(d?.at || p.at) && (
+            <span className="truncate text-slate-600" title={d?.at ?? p.at}>
+              {d?.at ?? p.at}
+            </span>
+          )}
           {tracked && (
             <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300">tracked</span>
           )}
@@ -719,10 +743,19 @@ function CamPanel({
           ) : (
             <button
               onClick={() => track.mutate()}
-              disabled={tracking}
+              disabled={tracking || !canTrack}
+              title={canTrack ? 'Run YOLO detection on this cam' : 'Snapshot cams only for now'}
               className="flex-1 rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30"
             >
-              {tracking ? 'Tracking…' : 'Track this'}
+              {tracking ? 'Tracking…' : canTrack ? 'Track this' : 'Snapshot only'}
+            </button>
+          )}
+          {mediaKind === 'hls' && (
+            <button
+              onClick={() => setViewer('hls')}
+              className="rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30"
+            >
+              Live video
             </button>
           )}
           {d?.pr && (
@@ -750,7 +783,7 @@ function CamPanel({
             </button>
           )}
         </div>
-        {playerUrl && (
+        {isWindy && playerUrl && (
           <a
             href={playerUrl.replace('/day', '')}
             target="_blank"
@@ -774,13 +807,100 @@ function CamPanel({
   )
 }
 
-type ViewerMode = 'still' | 'windy' | 'oraculis'
+/** Ingest registry: per-source stats + manual sync (mirrors the scheduler). */
+function SourcesPanel() {
+  const queryClient = useQueryClient()
+  const { data: sources } = useQuery({
+    queryKey: ['publiccam-sources'],
+    queryFn: api.publiccamSources,
+    refetchInterval: 15_000,
+  })
+  const sync = useMutation({
+    mutationFn: api.syncPubliccamSource,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['publiccam-sources'] }),
+  })
+
+  return (
+    <div className="absolute left-3 top-14 z-10 w-96 rounded-lg border border-slate-800 bg-[#1b1b1b]/95 p-3 text-xs shadow-xl">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+          Public camera sources
+        </span>
+        <span className="text-[10px] text-slate-600">attribution-licensed agency feeds</span>
+      </div>
+      <ul className="space-y-2">
+        {sources?.map((source) => (
+          <li key={source.key} className="rounded border border-slate-800/70 px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${source.last_error ? 'bg-red-400' : source.camera_count > 0 ? 'bg-emerald-400' : 'bg-slate-600'}`}
+              />
+              <span className="min-w-0 flex-1 truncate text-slate-200">{source.name}</span>
+              <span className="text-[10px] text-slate-500">
+                {source.camera_count.toLocaleString()} cams
+                {source.live_count > 0 && ` · ${source.live_count.toLocaleString()} video`}
+              </span>
+              <button
+                onClick={() => sync.mutate(source.key)}
+                disabled={sync.isPending}
+                className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+              >
+                sync
+              </button>
+            </div>
+            <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-slate-600">
+              <span>{source.online_count.toLocaleString()} online</span>
+              <span>{source.duplicates_hidden.toLocaleString()} dupes hidden</span>
+              {source.last_duration_ms != null && <span>{(source.last_duration_ms / 1000).toFixed(1)}s</span>}
+              <span>{source.licence_kind}</span>
+              {source.last_run_at && <span>ran {new Date(source.last_run_at).toLocaleTimeString()}</span>}
+            </div>
+            {source.last_error && (
+              <div className="mt-1 truncate text-[10px] text-red-400">{source.last_error}</div>
+            )}
+          </li>
+        ))}
+        {sources?.length === 0 && (
+          <li className="text-[11px] text-slate-600">
+            Sources initialize on first sync — hit “sync” shortly after startup.
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+type ViewerMode = 'still' | 'hls' | 'windy' | 'oraculis'
 
 const VIEWER_MODES: { key: ViewerMode; label: string; badge: string; badgeClass: string }[] = [
+  { key: 'hls', label: 'Live video', badge: 'LIVE VIDEO', badgeClass: 'text-sky-300' },
   { key: 'still', label: 'Live still', badge: 'LIVE STILL · 60s', badgeClass: 'text-emerald-400' },
   { key: 'windy', label: '24h recap', badge: '24H TIMELAPSE', badgeClass: 'text-amber-400' },
   { key: 'oraculis', label: 'ORACULIS feed', badge: 'ORACULIS PIPELINE · 30s', badgeClass: 'text-violet-300' },
 ]
+
+/** Native HLS playback (traffic-agency streams) via hls.js. */
+function HlsPlayer({ src, title }: { src: string; title: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null)
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    if (!Hls.isSupported()) {
+      video.src = src // Safari plays HLS natively
+      return () => {
+        video.removeAttribute('src')
+        video.load()
+      }
+    }
+    const hls = new Hls({ lowLatencyMode: true, backBufferLength: 30, maxLiveSyncPlaybackRate: 1.5 })
+    hls.loadSource(src)
+    hls.attachMedia(video)
+    return () => hls.destroy()
+  }, [src, title])
+
+  return <video ref={videoRef} title={title} className="h-full w-full" autoPlay muted playsInline controls />
+}
 
 /**
  * Full-size theater viewer: large live media + real browser fullscreen
@@ -797,24 +917,26 @@ function CamViewer({
   onClose: () => void
 }) {
   const p = feature.properties
+  const isWindy = p.src === 'windy'
   const [mode, setMode] = useState<ViewerMode>(initialMode)
   const [tick, setTick] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
 
   const { data: detail } = useQuery({
-    queryKey: ['worldcam-detail', p.id],
-    queryFn: () => api.worldcam(p.id),
+    queryKey: ['worldcam-detail', p.cid],
+    queryFn: () => (isWindy ? api.worldcam(p.id as number) : api.publiccamDetail(p.cid)),
     staleTime: 5 * 60_000,
   })
   const d = detail?.properties
   const previewUrl = d?.pr ?? null
   const playerUrl = d?.p ?? null
+  const streamUrl = d?.stream ?? null
   const cameraId = d?.camera_id ?? null
 
   const refreshSeconds = mode === 'oraculis' ? 30 : 60
   useEffect(() => {
-    if (mode === 'windy') return
+    if (mode === 'windy' || mode === 'hls') return
     const timer = setInterval(() => setTick((value) => value + 1), refreshSeconds * 1000)
     return () => clearInterval(timer)
   }, [mode, refreshSeconds])
@@ -871,7 +993,9 @@ function CamViewer({
         </div>
 
         <div ref={stageRef} className="relative flex h-[70vh] items-center justify-center bg-black">
-          {mode === 'still' && previewUrl ? (
+          {mode === 'hls' && streamUrl ? (
+            <HlsPlayer src={streamUrl} title={p.n} />
+          ) : mode === 'still' && previewUrl ? (
             <img src={cacheBust(previewUrl)} alt={p.n} className="max-h-full max-w-full object-contain" />
           ) : mode === 'windy' && playerUrl ? (
             <iframe
@@ -901,7 +1025,9 @@ function CamViewer({
           {VIEWER_MODES.map((item) => {
             const disabled = item.key === 'oraculis' && !(p.tr === 1 && cameraId)
             const unavailable =
-              (item.key === 'still' && !previewUrl) || (item.key === 'windy' && !playerUrl)
+              (item.key === 'still' && !previewUrl) ||
+              (item.key === 'windy' && !playerUrl) ||
+              (item.key === 'hls' && !streamUrl)
             return (
               <button
                 key={item.key}
@@ -918,7 +1044,7 @@ function CamViewer({
             )
           })}
           <span className="flex-1" />
-          {mode !== 'windy' && (
+          {mode !== 'windy' && mode !== 'hls' && (
             <span className="text-[10px] text-slate-600">auto-refresh {refreshSeconds}s · F = fullscreen</span>
           )}
           {playerUrl && (

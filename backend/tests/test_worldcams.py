@@ -205,8 +205,9 @@ def test_worldcams_geojson_and_filters() -> None:
         assert data["total"] == 3
         assert data["features"][0]["properties"]["v"] == 900  # view_count desc
         feature = data["features"][0]
-        # List payloads are slimmed (no thumbnail/player URLs) for the 60k globe.
-        assert set(feature["properties"]) == {"id", "n", "c", "s", "v", "tr"}
+        # List payloads are slimmed (no thumbnail/player URLs) for the 60k globe
+        # and carry routing metadata (cid/src/mk) for the merged multi-source globe.
+        assert set(feature["properties"]) == {"id", "cid", "src", "n", "c", "s", "v", "mk", "tr"}
 
         detail = client.get("/api/v1/worldcams/102").json()
         assert detail["properties"]["p"] == "https://player/2"

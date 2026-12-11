@@ -14,6 +14,7 @@ from app.modules.feeds.cve import CVEFeed
 from app.modules.feeds.earthquakes import EarthquakeFeed
 from app.modules.feeds.flights import FlightFeed
 from app.modules.feeds.weather import WeatherFeed
+from app.modules.publiccams import REGISTRY, run_probe_cycle, run_source_sync
 from app.modules.worldcams.sync import run_sync_job
 from app.workers.ai_jobs import (
     job_anomaly_scan,
@@ -183,6 +184,41 @@ def create_scheduler() -> AsyncIOScheduler:
         logger.info(
             "Scheduled worldcam catalog sweep every %ds (budget %d requests/cycle)",
             settings.windy_sync_interval, settings.windy_sync_budget,
+        )
+
+    # Phase 7 — public camera sources (per-source adapters + liveness probing).
+    if settings.publiccams_enabled:
+        for spec in REGISTRY.values():
+            if not spec.enabled:
+                continue
+            scheduler.add_job(
+                run_source_sync,
+                trigger="interval",
+                seconds=spec.interval_s,
+                args=[spec.key],
+                id=f"publiccams:{spec.key}",
+                name=f"Public cams: {spec.name}",
+                max_instances=1,
+                coalesce=True,
+                misfire_grace_time=600,
+                next_run_time=datetime_now_plus(seconds=10),
+            )
+            logger.info("Scheduled public cam source '%s' every %ds", spec.key, spec.interval_s)
+        scheduler.add_job(
+            run_probe_cycle,
+            trigger="interval",
+            seconds=settings.publiccam_probe_interval,
+            id="publiccams:probe",
+            name="Public cam liveness probe",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=120,
+            kwargs={"batch": settings.publiccam_probe_batch},
+            next_run_time=datetime_now_plus(seconds=90),
+        )
+        logger.info(
+            "Scheduled public cam probe every %ds (batch %d)",
+            settings.publiccam_probe_interval, settings.publiccam_probe_batch,
         )
     logger.info(
         "Scheduled system health check every %ds (thresholds cpu=%d%% mem=%d%% disk=%d%%)",

@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     # Optional Fernet key for evidence encryption at rest (#138); empty = off.
     evidence_encryption_key: str = ""
 
+    # --- Public camera catalogs (Phase 7) ---
+    publiccams_enabled: bool = True
+    publiccam_probe_interval: int = 300
+    publiccam_probe_batch: int = 150
+
     # --- AI engine (Phase 3) ---
     ollama_base_url: str = "http://localhost:11434"
     ollama_chat_model: str = "llama3.2:1b"

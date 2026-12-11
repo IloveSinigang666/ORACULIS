@@ -94,6 +94,7 @@ async def create_first_superuser() -> None:
 async def run_startup_seeds() -> None:
     ensure_sqlite_dir()
     await _migrate_columns()
+    await _ensure_camera_catalog_view()
     async with SessionLocal() as session:
         await seed_defaults(session)
         from app.api.v1.simulation import seed_builtin_scenarios
@@ -101,6 +102,72 @@ async def run_startup_seeds() -> None:
         await seed_builtin_scenarios(session)
         await session.commit()
     await create_first_superuser()
+
+
+async def _ensure_camera_catalog_view() -> None:
+    """Union of Windy + public cameras in one shape for the globe endpoints."""
+    from sqlalchemy import text
+
+    async with SessionLocal() as session:
+        # Proximity dedupe/alias lookups need a composite index on the big table.
+        await session.execute(
+            text("CREATE INDEX IF NOT EXISTS idx_worldcam_latlon ON worldcam_catalog(lat, lon)")
+        )
+        await session.execute(
+            text(
+                """
+                CREATE VIEW IF NOT EXISTS camera_catalog AS
+                SELECT
+                    'windy:' || webcam_id AS canonical,
+                    'windy' AS src,
+                    webcam_id AS num_id,
+                    CAST(NULL AS TEXT) AS public_uid,
+                    title AS title,
+                    CASE
+                        WHEN city IS NOT NULL AND country IS NOT NULL THEN city || ', ' || country
+                        WHEN city IS NOT NULL THEN city
+                        ELSE country
+                    END AS place,
+                    CASE status WHEN 'active' THEN 'active' ELSE 'inactive' END AS status,
+                    CAST(view_count AS INTEGER) AS views,
+                    CASE tracked WHEN 1 THEN 1 ELSE 0 END AS tracked,
+                    lat AS lat,
+                    lon AS lon,
+                    'still' AS media,
+                    thumbnail_url AS thumb,
+                    preview_url AS preview,
+                    player_url AS player,
+                    NULL AS camera_id,
+                    synced_at AS refreshed_at,
+                    'Windy Webcams' AS attribution
+                FROM worldcam_catalog
+                WHERE lat IS NOT NULL AND lon IS NOT NULL
+                UNION ALL
+                SELECT
+                    canonical_id AS canonical,
+                    source AS src,
+                    CAST(NULL AS INTEGER) AS num_id,
+                    CAST(uid AS TEXT) AS public_uid,
+                    title AS title,
+                    place AS place,
+                    CASE status WHEN 'online' THEN 'active' ELSE 'inactive' END AS status,
+                    0 AS views,
+                    CASE tracked WHEN 1 THEN 1 ELSE 0 END AS tracked,
+                    lat AS lat,
+                    lon AS lon,
+                    media_kind AS media,
+                    still_url AS thumb,
+                    still_url AS preview,
+                    CAST(NULL AS TEXT) AS player,
+                    camera_id AS camera_id,
+                    updated_at AS refreshed_at,
+                    attribution AS attribution
+                FROM public_cameras
+                WHERE lat IS NOT NULL AND lon IS NOT NULL
+                """
+            )
+        )
+        await session.commit()
 
 
 async def _migrate_columns() -> None:
