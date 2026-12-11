@@ -40,8 +40,12 @@ Everything runs **locally**: local database (SQLite → PostgreSQL+PostGIS), loc
 | **Anomaly detection** (z-score baselines) + **cross-source correlation** (geo+time) | ✅ |
 | **Source reliability scoring** + event confidence + analyst feedback | ✅ |
 | **World Cams globe** (Windy Webcams API): ~67k public cams as cluster bubbles on a 3D globe, click-to-preview, **Track this** -> YOLO pipeline | ✅ |
+| **GEOINT**: GeoJSON import/export, measurements, offline raster-tile cache + offline basemap | ✅ |
+| **Cyber intelligence**: authorized-asset monitoring, CVE feed, dashboard overlay | ✅ |
+| **Investigation workspace**: cases, evidence + SHA-256 integrity, notes, timeline, graphs, bookmarks, JSON/CSV/MD/PDF exports | ✅ |
+| **Notifications + admin**: ntfy/webhook channels, system-health alerts, RBAC/audit, backups, API/GPU/AI metrics, jobs/logs/config/models | ✅ |
 
-Upcoming: MediaMTX restream + WebRTC low-latency view, segmentation/OCR, image understanding (multimodal), GEOINT + simulation, cyber intelligence, investigation workspace. See [`docs/roadmap.md`](docs/roadmap.md).
+Optional upgrades: Litestream continuous replication, Grafana/Prometheus scrapers, MediaMTX restream + WebRTC, segmentation/OCR, multimodal image understanding. See [`docs/roadmap.md`](docs/roadmap.md).
 
 ### World Cams globe (Windy)
 
@@ -174,9 +178,9 @@ Module layout mirrors the 12-module feature set — see [`docs/FEATURES.md`](doc
 
 The bus → SSE → map/feed/alerts pipeline picks it up automatically.
 
-## Security note (Phase 1)
+## Security note
 
-Auth is wired (JWT login/register, superuser bootstrap), but most data endpoints are **open by default** during development. Endpoint protection and full RBAC hardening land in Phase 6 (Data Management & Security). Do not expose the dev server to the internet.
+Auth is wired (JWT login/register, superuser bootstrap). Data endpoints remain open by default for local single-operator use; set `ORACULIS_RBAC_ENABLED=true` to require an authenticated **admin** on the sensitive `/api/v1/admin/*` surface (roles: `viewer` < `analyst` < `admin`, superusers always admin). Set `ORACULIS_EVIDENCE_ENCRYPTION_KEY` to a Fernet key to encrypt evidence at rest, and change the default superuser credentials before exposing anything beyond localhost.
 
 ## License
 
