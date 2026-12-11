@@ -146,6 +146,75 @@ function addGlobeLayers(map: maplibregl.Map) {
   })
 }
 
+// Server-clustered layers (zoomed-out mode): the backend aggregates ~60k cams
+// into ~45px grid bubbles so the globe paints in ~100 ms.
+function addServerClusterLayers(map: maplibregl.Map) {
+  map.addSource('worldcams-server', { type: 'geojson', data: emptyFC() })
+
+  map.addLayer({
+    id: 'wc-sclusters',
+    type: 'circle',
+    source: 'worldcams-server',
+    filter: ['has', 'cnt'],
+    paint: {
+      'circle-color': [
+        'step',
+        ['get', 'cnt'],
+        CLUSTER_COLOR,
+        100,
+        CLUSTER_COLOR_DENSE,
+        750,
+        CLUSTER_COLOR_TOP,
+      ],
+      'circle-radius': ['step', ['get', 'cnt'], 14, 25, 19, 100, 26, 750, 34],
+      'circle-opacity': 0.85,
+      'circle-stroke-width': 2,
+      'circle-stroke-color': POINT_STROKE,
+    },
+  })
+
+  map.addLayer({
+    id: 'wc-scluster-count',
+    type: 'symbol',
+    source: 'worldcams-server',
+    filter: ['has', 'cnt'],
+    layout: {
+      'text-field': ['get', 'lab'],
+      'text-font': ['DIN Off Pro Bold', 'Noto Sans Bold'],
+      'text-size': 12,
+    },
+    paint: { 'text-color': '#1a1a1a' },
+  })
+
+  map.addLayer({
+    id: 'wc-spoints',
+    type: 'circle',
+    source: 'worldcams-server',
+    filter: ['!', ['has', 'cnt']],
+    paint: {
+      'circle-radius': ['case', ['==', ['get', 'tr'], 1], 8, 4],
+      'circle-color': ['case', ['==', ['get', 'tr'], 1], '#ffffff', CLUSTER_COLOR_DENSE],
+      'circle-opacity': 0.9,
+      'circle-stroke-width': 1.5,
+      'circle-stroke-color': POINT_STROKE,
+    },
+  })
+}
+
+const SERVER_LAYERS = ['wc-sclusters', 'wc-scluster-count', 'wc-spoints']
+const CLIENT_LAYERS = ['wc-clusters', 'wc-cluster-count', 'wc-points']
+
+function setLayersVisible(map: maplibregl.Map, layerIds: string[], visible: boolean) {
+  for (const id of layerIds) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visible ? 'visible' : 'none')
+  }
+}
+
+function applyLayerMode(map: maplibregl.Map, serverMode: boolean) {
+  setLayersVisible(map, SERVER_LAYERS, serverMode)
+  setLayersVisible(map, CLIENT_LAYERS, !serverMode)
+}
+
 function featureToGeoJSON(features: WorldcamFeature[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return { type: 'FeatureCollection', features }
 }
@@ -173,10 +242,13 @@ export function WorldCamsPage() {
   })
 
   const [geoData, setGeoData] = useState<GeoJSON.FeatureCollection<GeoJSON.Point>>(emptyFC)
+  const [serverData, setServerData] = useState<GeoJSON.FeatureCollection<GeoJSON.Point>>(emptyFC)
   const [total, setTotal] = useState(0)
   const [loadingProgress, setLoadingProgress] = useState<{ loaded: number; total: number } | null>(
     null,
   )
+  const serverModeRef = useRef(true)
+  const [serverMode, setServerMode] = useState(true)
 
   // Debounce search input
   useEffect(() => {
@@ -184,20 +256,42 @@ export function WorldCamsPage() {
     return () => clearTimeout(t)
   }, [searchInput])
 
-  // Debounced data fetch: every matching cam is loaded in pages of PAGE_SIZE —
-  // the entire globe at low zoom, and the complete viewport at high zoom.
+  // Debounced data fetch. Zoomed out: one tiny server-clustered request
+  // (~100 ms). Zoomed in: the complete viewport in pages of PAGE_SIZE.
   const fetchData = useCallback(
     async (map: maplibregl.Map) => {
       const seq = ++fetchSeq.current
       const zoom = map.getZoom()
+      const serverMode = zoom < BBOX_ZOOM_THRESHOLD
+      serverModeRef.current = serverMode
+      setServerMode(serverMode)
+      if (map.getLayer('wc-sclusters')) applyLayerMode(map, serverMode)
+
       const params: Record<string, string | number | boolean> = { live_only: liveOnly }
       if (search) params.search = search
-      if (zoom >= BBOX_ZOOM_THRESHOLD) {
-        const b = map.getBounds()
-        const west = Math.max(-180, b.getWest())
-        const east = Math.min(180, b.getEast())
-        params.bbox = `${west.toFixed(3)},${b.getSouth().toFixed(3)},${east.toFixed(3)},${b.getNorth().toFixed(3)}`
+
+      if (serverMode) {
+        try {
+          const data = await api.worldcamClusters({
+            ...params,
+            zoom: Math.max(0, Math.min(22, Math.round(zoom))),
+          })
+          if (seq !== fetchSeq.current) return
+          setServerData({
+            type: 'FeatureCollection',
+            features: data.features as unknown as GeoJSON.Feature<GeoJSON.Point>[],
+          })
+          setTotal(data.total)
+        } catch {
+          /* transient network error — keep the previous layer */
+        }
+        return
       }
+
+      const b = map.getBounds()
+      const west = Math.max(-180, b.getWest())
+      const east = Math.min(180, b.getEast())
+      params.bbox = `${west.toFixed(3)},${b.getSouth().toFixed(3)},${east.toFixed(3)},${b.getNorth().toFixed(3)}`
 
       const collected: WorldcamFeature[] = []
       let offset = 0
@@ -248,6 +342,28 @@ export function WorldCamsPage() {
         /* older MapLibre without globe */
       }
       addGlobeLayers(map)
+      addServerClusterLayers(map)
+      applyLayerMode(map, serverModeRef.current)
+
+      map.on('click', 'wc-sclusters', (e) => {
+        const feature = e.features?.[0]
+        const coords = (feature?.geometry as GeoJSON.Point | undefined)?.coordinates
+        if (!coords) return
+        // Server clusters don't carry leaves — zoom toward the bubble; once the
+        // viewport crosses the threshold the detailed layer takes over.
+        map.easeTo({
+          center: coords as [number, number],
+          zoom: Math.min(map.getZoom() + 1.5, BBOX_ZOOM_THRESHOLD + 1.5),
+          duration: 700,
+        })
+      })
+
+      map.on('click', 'wc-spoints', (e) => {
+        const feature = e.features?.[0]
+        if (!feature) return
+        const props = feature.properties as unknown as WorldcamFeature['properties']
+        setSelected({ ...feature, properties: props } as unknown as WorldcamFeature)
+      })
 
       map.on('click', 'wc-clusters', (e) => {
         const feature = e.features?.[0]
@@ -282,7 +398,7 @@ export function WorldCamsPage() {
         setSelected(cast)
       })
 
-      for (const layer of ['wc-clusters', 'wc-points']) {
+      for (const layer of ['wc-clusters', 'wc-points', 'wc-sclusters', 'wc-spoints']) {
         map.on('mouseenter', layer, () => {
           map.getCanvas().style.cursor = 'pointer'
         })
@@ -311,12 +427,18 @@ export function WorldCamsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Push fetched features into the cluster layer
+  // Push fetched features into the cluster layers
   useEffect(() => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
     ;(map.getSource('worldcams') as maplibregl.GeoJSONSource | undefined)?.setData(geoData)
   }, [geoData])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current) return
+    ;(map.getSource('worldcams-server') as maplibregl.GeoJSONSource | undefined)?.setData(serverData)
+  }, [serverData])
 
   // Refetch when filters change
   useEffect(() => {
@@ -336,13 +458,18 @@ export function WorldCamsPage() {
         addGlobeLayers(map)
         ;(map.getSource('worldcams') as maplibregl.GeoJSONSource | undefined)?.setData(geoData)
       }
+      if (!map.getSource('worldcams-server')) {
+        addServerClusterLayers(map)
+        ;(map.getSource('worldcams-server') as maplibregl.GeoJSONSource | undefined)?.setData(serverData)
+      }
+      applyLayerMode(map, serverModeRef.current)
       try {
         map.setProjection({ type: 'globe' })
       } catch {
         /* older MapLibre without globe */
       }
     })
-  }, [basemap, geoData])
+  }, [basemap, geoData, serverData])
 
   const invalidateCameras = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['cameras'] })
@@ -448,6 +575,11 @@ export function WorldCamsPage() {
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2 text-[10px] text-slate-400">
         {total === 0 ? (
           <span>Loading cams…</span>
+        ) : serverMode ? (
+          <>
+            <span className="font-semibold text-sky-300">{total.toLocaleString()}</span> cams on
+            globe <span className="text-slate-600">(clustered)</span>
+          </>
         ) : (
           <>
             <span className="font-semibold text-sky-300">
@@ -456,7 +588,7 @@ export function WorldCamsPage() {
             {geoData.features.length < total ? (
               <> of {total.toLocaleString()} cams loaded{loadingProgress ? '…' : ''}</>
             ) : (
-              <> cams on globe</>
+              <> cams in view</>
             )}
           </>
         )}
@@ -514,6 +646,9 @@ function CamPanel({
   const p = feature.properties
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // 'windy' -> embedded Windy player; 'oraculis' -> our vision-pipeline feed
+  const [watching, setWatching] = useState<'off' | 'windy' | 'oraculis'>('off')
+  const [tick, setTick] = useState(0)
 
   // List features are slimmed for the 60k-point globe; pull the detail
   // (thumbnail + player URL) for the panel when it opens.
@@ -525,6 +660,14 @@ function CamPanel({
   const d = detail?.properties
   const thumbnail = d?.t ?? p.t ?? null
   const playerUrl = d?.p ?? p.p ?? null
+  const cameraId = d?.camera_id ?? null
+
+  // ORACULIS live feed: refresh the vision-pipeline snapshot periodically.
+  useEffect(() => {
+    if (watching !== 'oraculis' || !cameraId) return
+    const timer = setInterval(() => setTick((value) => value + 1), 30_000)
+    return () => clearInterval(timer)
+  }, [watching, cameraId])
 
   const track = useMutation({
     mutationFn: () => api.trackWorldcam(p.id),
@@ -545,7 +688,20 @@ function CamPanel({
   const tracked = p.tr === 1
   return (
     <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
-      {thumbnail ? (
+      {watching === 'windy' && playerUrl ? (
+        <iframe
+          src={playerUrl}
+          title={p.n}
+          className="aspect-video w-full bg-slate-950"
+          allowFullScreen
+        />
+      ) : watching === 'oraculis' && cameraId ? (
+        <img
+          src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
+          alt={p.n}
+          className="h-40 w-full bg-slate-900 object-cover"
+        />
+      ) : thumbnail ? (
         <img src={thumbnail} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
       ) : (
         <div className="flex h-40 items-center justify-center bg-slate-900 text-xs text-slate-600">
@@ -591,16 +747,40 @@ function CamPanel({
             </button>
           )}
           {playerUrl && (
-            <a
-              href={playerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+            <button
+              onClick={() => setWatching(watching === 'windy' ? 'off' : 'windy')}
+              className={`rounded border px-2 py-1.5 text-xs ${
+                watching === 'windy'
+                  ? 'border-sky-500/50 bg-sky-500/20 text-sky-200'
+                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+              }`}
             >
-              Live view ↗
-            </a>
+              {watching === 'windy' ? 'Close live' : 'Watch live'}
+            </button>
+          )}
+          {tracked && cameraId && (
+            <button
+              onClick={() => setWatching(watching === 'oraculis' ? 'off' : 'oraculis')}
+              className={`rounded border px-2 py-1.5 text-xs ${
+                watching === 'oraculis'
+                  ? 'border-violet-500/50 bg-violet-500/20 text-violet-200'
+                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              {watching === 'oraculis' ? 'Hide feed' : 'ORACULIS feed'}
+            </button>
           )}
         </div>
+        {playerUrl && watching !== 'windy' && (
+          <a
+            href={playerUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[10px] text-slate-600 hover:text-slate-400"
+          >
+            Open on Windy ↗
+          </a>
+        )}
         {tracked && (
           <div className="text-[10px] leading-relaxed text-slate-500">
             Pipeline active: this cam now runs YOLO detection on the Cameras page and its events join

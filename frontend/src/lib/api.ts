@@ -143,6 +143,7 @@ export interface WorldcamFeature {
     v: number // view count
     t?: string | null // thumbnail URL (detail responses only)
     p?: string | null // player (day embed) URL (detail responses only)
+    camera_id?: string | null // ORACULIS camera when tracked (detail only)
     tr: 0 | 1 // tracked
   }
   geometry: { type: 'Point'; coordinates: [number, number] }
@@ -152,6 +153,23 @@ export interface WorldcamListResponse {
   total: number
   type: 'FeatureCollection'
   features: WorldcamFeature[]
+}
+
+// Server-side cluster feature (GET /worldcams/clusters): a bubble with `cnt`
+// cams, or an individual slim point when a cell holds a single cam.
+export interface WorldcamClusterFeature {
+  type: 'Feature'
+  id?: number
+  properties:
+    | ({ cnt: number; lab: string } & Record<string, never>)
+    | WorldcamFeature['properties']
+  geometry: { type: 'Point'; coordinates: [number, number] }
+}
+
+export interface WorldcamClusterResponse {
+  total: number
+  type: 'FeatureCollection'
+  features: WorldcamClusterFeature[]
 }
 
 export interface WorldcamStats {
@@ -404,6 +422,12 @@ export const api = {
     `/api/v1/cameras/${cameraId}/recordings/${recordingId}/download`,
 
   // World camera catalog (Windy Webcams)
+  worldcamClusters: (params: Record<string, string | number | boolean> = {}) => {
+    const qs = new URLSearchParams(
+      Object.entries(params).map(([key, value]) => [key, String(value)]),
+    ).toString()
+    return getJson<WorldcamClusterResponse>(`/api/v1/worldcams/clusters${qs ? `?${qs}` : ''}`)
+  },
   worldcams: (params: Record<string, string | number | boolean> = {}) => {
     const qs = new URLSearchParams(
       Object.entries(params).map(([k, v]) => [k, String(v)]),

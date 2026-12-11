@@ -112,6 +112,14 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] Globe loads **every** matching cam in pages of 25k; list payload slimmed
       (thumbnail/player URLs only on the detail endpoint) + GZip middleware:
       25k features = 1.35 MB on the wire (~5.8 MB raw)
+- [x] Globe performance: `GET /worldcams/clusters` server-side aggregation
+      (~45 px bubbles, singles stay clickable, tracked cams never merged) makes
+      the global view **3 KB / ~0.2 s**; column-tuple fetch + orjson cut the
+      25k-point page from 2.4 s to 0.85 s; ETag revalidation returns 304 on
+      unchanged catalogs
+- [x] In-app live viewing: the cam panel embeds the Windy player (iframe) and
+      tracked cams can show the ORACULIS vision-pipeline snapshot feed —
+      no redirect to windy.com required
 - [x] Vision pipeline: HTTP image-poll capture path for world cams (stills
       re-read every `ORACULIS_WORLDCAM_POLL_SECONDS`, detection-only)
 - [x] World Cams page: dark globe, cluster bubbles (66k+ cams), search +

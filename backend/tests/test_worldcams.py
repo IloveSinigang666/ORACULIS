@@ -19,7 +19,7 @@ from app.modules.vision.worker import _ImagePollSource, _is_image_url
 from app.modules.worldcams import sync as sync_module
 from app.modules.worldcams.sync import CatalogSync, _half_diag_km, _split_cell
 
-TEST_WEBCAM_IDS = [1, 2, 3, 4, 100, 101, 102, 777]
+TEST_WEBCAM_IDS = [1, 2, 3, 4, 100, 101, 102, 200, 201, 202, 203, 204, 777]
 
 
 @pytest.fixture()
@@ -228,6 +228,52 @@ def test_worldcams_geojson_and_filters() -> None:
         assert stats["catalog_total"] == 3
         assert stats["active_total"] == 2
         assert "sync_running" in stats
+
+
+@pytest.mark.usefixtures("_clean_worldcams")
+def test_worldcam_clusters_and_etag() -> None:
+    with TestClient(app) as client:
+
+        async def seed():
+            async with SessionLocal() as session:
+                # Three cams inside one zoom-0 cell (Paris) — two tracked=False,
+                # one tracked. One far cam (Tokyo) in a different cell.
+                specs = [
+                    (200, "Paris A", 48.85, 2.35, "active", False),
+                    (201, "Paris B", 48.86, 2.36, "active", False),
+                    (202, "Paris C", 48.87, 2.37, "active", True),
+                    (203, "Tokyo A", 35.68, 139.69, "active", False),
+                    (204, "Offline", 48.88, 2.38, "inactive", False),
+                ]
+                for webcam_id, title, lat, lon, status, tracked in specs:
+                    session.add(
+                        Worldcam(
+                            webcam_id=webcam_id, title=title, city="x", country="y",
+                            lat=lat, lon=lon, status=status, view_count=10, tracked=tracked,
+                        )
+                    )
+                await session.commit()
+
+        asyncio.run(seed())
+
+        data = client.get("/api/v1/worldcams/clusters", params={"zoom": 0, "live_only": "true"}).json()
+        assert data["total"] == 4  # active only
+        clusters = [f for f in data["features"] if "cnt" in f["properties"]]
+        singles = [f for f in data["features"] if "cnt" not in f["properties"]]
+        # Paris A+B aggregate (tracked Paris C excluded from aggregation);
+        # Paris C and Tokyo A render as their own points.
+        assert len(clusters) == 1 and clusters[0]["properties"]["cnt"] == 2
+        assert clusters[0]["properties"]["lab"] == "2"
+        assert {s["properties"]["n"] for s in singles} == {"Paris C", "Tokyo A"}
+        assert {s["properties"]["tr"] for s in singles} == {1, 0}
+
+        # ETag revalidation: identical request returns 304.
+        first = client.get("/api/v1/worldcams", params={"live_only": "true"})
+        etag = first.headers["ETag"]
+        second = client.get(
+            "/api/v1/worldcams", params={"live_only": "true"}, headers={"If-None-Match": etag}
+        )
+        assert second.status_code == 304
 
 
 @pytest.mark.usefixtures("_clean_worldcams")
