@@ -60,6 +60,7 @@ def _feature(cam: Worldcam, *, detailed: bool = True) -> dict[str, Any]:
     }
     if detailed:
         properties["t"] = cam.thumbnail_url
+        properties["pr"] = cam.preview_url  # higher-res still for the live view
         properties["p"] = cam.player_url
     return {
         "type": "Feature",

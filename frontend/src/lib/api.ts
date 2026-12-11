@@ -142,7 +142,8 @@ export interface WorldcamFeature {
     s: string | null // active | inactive
     v: number // view count
     t?: string | null // thumbnail URL (detail responses only)
-    p?: string | null // player (day embed) URL (detail responses only)
+    pr?: string | null // higher-res preview still (detail responses only)
+    p?: string | null // player (24h timelapse embed) URL (detail responses only)
     camera_id?: string | null // ORACULIS camera when tracked (detail only)
     tr: 0 | 1 // tracked
   }

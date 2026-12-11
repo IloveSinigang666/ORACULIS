@@ -211,6 +211,7 @@ def test_worldcams_geojson_and_filters() -> None:
         detail = client.get("/api/v1/worldcams/102").json()
         assert detail["properties"]["p"] == "https://player/2"
         assert "t" in detail["properties"]
+        assert "pr" in detail["properties"]  # higher-res still for the live view
 
         live = client.get("/api/v1/worldcams", params={"live_only": "true"}).json()
         assert live["total"] == 2

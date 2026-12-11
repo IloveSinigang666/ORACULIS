@@ -646,12 +646,14 @@ function CamPanel({
   const p = feature.properties
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // 'windy' -> embedded Windy player; 'oraculis' -> our vision-pipeline feed
-  const [watching, setWatching] = useState<'off' | 'windy' | 'oraculis'>('off')
+  // 'still' -> live still refreshed every 60 s (what Windy itself calls live);
+  // 'windy' -> Windy's 24h timelapse embed (a recap loop, labelled as such);
+  // 'oraculis' -> our own vision-pipeline snapshot feed (tracked cams only).
+  const [watching, setWatching] = useState<'off' | 'still' | 'windy' | 'oraculis'>('off')
   const [tick, setTick] = useState(0)
 
   // List features are slimmed for the 60k-point globe; pull the detail
-  // (thumbnail + player URL) for the panel when it opens.
+  // (thumbnail + preview + player URL) for the panel when it opens.
   const { data: detail } = useQuery({
     queryKey: ['worldcam-detail', p.id],
     queryFn: () => api.worldcam(p.id),
@@ -659,15 +661,23 @@ function CamPanel({
   })
   const d = detail?.properties
   const thumbnail = d?.t ?? p.t ?? null
+  const previewUrl = d?.pr ?? null
   const playerUrl = d?.p ?? p.p ?? null
   const cameraId = d?.camera_id ?? null
 
-  // ORACULIS live feed: refresh the vision-pipeline snapshot periodically.
+  // Refresh timers: live still every 60 s, ORACULIS feed every 30 s.
   useEffect(() => {
-    if (watching !== 'oraculis' || !cameraId) return
-    const timer = setInterval(() => setTick((value) => value + 1), 30_000)
-    return () => clearInterval(timer)
-  }, [watching, cameraId])
+    if (watching === 'still' && previewUrl) {
+      const timer = setInterval(() => setTick((value) => value + 1), 60_000)
+      return () => clearInterval(timer)
+    }
+    if (watching === 'oraculis' && cameraId) {
+      const timer = setInterval(() => setTick((value) => value + 1), 30_000)
+      return () => clearInterval(timer)
+    }
+  }, [watching, previewUrl, cameraId])
+
+  const cacheBust = (url: string) => (url.includes('?') ? `${url}&t=${tick}` : `${url}?t=${tick}`)
 
   const track = useMutation({
     mutationFn: () => api.trackWorldcam(p.id),
@@ -688,19 +698,40 @@ function CamPanel({
   const tracked = p.tr === 1
   return (
     <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
-      {watching === 'windy' && playerUrl ? (
-        <iframe
-          src={playerUrl}
-          title={p.n}
-          className="aspect-video w-full bg-slate-950"
-          allowFullScreen
-        />
+      {watching === 'still' && previewUrl ? (
+        <div className="relative">
+          <img
+            src={cacheBust(previewUrl)}
+            alt={p.n}
+            className="aspect-video w-full bg-slate-900 object-cover"
+          />
+          <span className="absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-emerald-400">
+            LIVE STILL · 60s
+          </span>
+        </div>
+      ) : watching === 'windy' && playerUrl ? (
+        <div className="relative">
+          <iframe
+            src={playerUrl}
+            title={p.n}
+            className="aspect-video w-full bg-slate-950"
+            allowFullScreen
+          />
+          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-amber-400">
+            24H TIMELAPSE
+          </span>
+        </div>
       ) : watching === 'oraculis' && cameraId ? (
-        <img
-          src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
-          alt={p.n}
-          className="h-40 w-full bg-slate-900 object-cover"
-        />
+        <div className="relative">
+          <img
+            src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
+            alt={p.n}
+            className="h-40 w-full bg-slate-900 object-cover"
+          />
+          <span className="absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-violet-300">
+            ORACULIS PIPELINE · 30s
+          </span>
+        </div>
       ) : thumbnail ? (
         <img src={thumbnail} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
       ) : (
@@ -746,6 +777,18 @@ function CamPanel({
               {tracking ? 'Tracking…' : 'Track this'}
             </button>
           )}
+          {previewUrl && (
+            <button
+              onClick={() => setWatching(watching === 'still' ? 'off' : 'still')}
+              className={`rounded border px-2 py-1.5 text-xs ${
+                watching === 'still'
+                  ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
+                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              {watching === 'still' ? 'Close live' : 'Watch live'}
+            </button>
+          )}
           {playerUrl && (
             <button
               onClick={() => setWatching(watching === 'windy' ? 'off' : 'windy')}
@@ -755,7 +798,7 @@ function CamPanel({
                   : 'border-slate-700 text-slate-300 hover:bg-slate-800'
               }`}
             >
-              {watching === 'windy' ? 'Close live' : 'Watch live'}
+              24h recap
             </button>
           )}
           {tracked && cameraId && (
@@ -773,7 +816,7 @@ function CamPanel({
         </div>
         {playerUrl && watching !== 'windy' && (
           <a
-            href={playerUrl}
+            href={playerUrl.replace('/day', '')}
             target="_blank"
             rel="noreferrer"
             className="text-[10px] text-slate-600 hover:text-slate-400"
