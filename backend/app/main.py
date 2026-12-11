@@ -1,6 +1,7 @@
 """ORACULIS — FastAPI application entry point."""
 
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,6 +11,7 @@ from app.api.v1.router import api_router
 from app.auth.router import build_auth_routers
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.metrics import metrics
 from app.db.bootstrap import run_startup_seeds
 from app.db.session import engine
 from app.modules.vision.manager import camera_manager
@@ -70,6 +72,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# API request monitoring (#159): process-local aggregates, no dependencies.
+@app.middleware("http")
+async def metrics_middleware(request, call_next):
+    started = time.perf_counter()
+    response = await call_next(request)
+    metrics.record(
+        request.method,
+        request.url.path,
+        response.status_code,
+        (time.perf_counter() - started) * 1000,
+    )
+    return response
 
 
 # Audit logging middleware (#137): records every API request (best-effort).

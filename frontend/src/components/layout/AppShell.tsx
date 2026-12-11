@@ -11,8 +11,8 @@ const NAV_ITEMS = [
   { to: '/cyber', label: 'Cyber', phase: null },
   { to: '/cases', label: 'Cases', phase: null },
   { to: '/admin', label: 'Admin', phase: null },
-  { to: '/geoint', label: 'GEOINT', phase: '4' },
-  { to: '/alerts', label: 'Alerts', phase: '1+' },
+  { to: '/geoint', label: 'GEOINT', phase: null },
+  { to: '/alerts', label: 'Alerts', phase: null },
 ]
 
 export function AppShell() {

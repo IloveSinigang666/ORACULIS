@@ -49,6 +49,23 @@ class Settings(BaseSettings):
     transient_event_ttl_minutes: int = 120
     retention_days: int = 30
 
+    # --- Notifications + system health (Phase 6) ---
+    # System-health alert thresholds (percent). Set to 0 to disable a check.
+    health_cpu_percent: int = 92
+    health_memory_percent: int = 92
+    health_disk_percent: int = 92
+    health_check_interval: int = 120
+    health_cooldown_minutes: int = 30
+
+    # --- Backups + security (Phase 6) ---
+    backup_interval: int = 86400
+    backup_retention: int = 7
+    backup_dir: str = "data/backups"
+    # Enforce role checks on admin endpoints (requires authenticated users).
+    rbac_enabled: bool = False
+    # Optional Fernet key for evidence encryption at rest (#138); empty = off.
+    evidence_encryption_key: str = ""
+
     # --- AI engine (Phase 3) ---
     ollama_base_url: str = "http://localhost:11434"
     ollama_chat_model: str = "llama3.2:1b"

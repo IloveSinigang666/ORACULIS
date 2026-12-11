@@ -45,6 +45,8 @@ DEFAULT_RULES: list[dict] = [
     # Phase 2 — vision
     {"name": "Motion detected", "event_type": "motion", "min_severity": 1},
     {"name": "Camera offline", "event_type": "camera_offline", "min_severity": 2},
+    # Phase 6 — system health (#106)
+    {"name": "System health degradation", "event_type": "system_health", "min_severity": 2},
 ]
 
 
@@ -110,6 +112,7 @@ async def _migrate_columns() -> None:
     from sqlalchemy import text
 
     needed = {
+        "user": [("role", "VARCHAR(16) NOT NULL DEFAULT 'analyst'")],
         "sources": [("reliability", "REAL NOT NULL DEFAULT 0.7")],
         "cameras": [
             ("record_enabled", "BOOLEAN NOT NULL DEFAULT 0"),

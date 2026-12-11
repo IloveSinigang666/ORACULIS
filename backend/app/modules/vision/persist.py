@@ -14,6 +14,7 @@ from app.core.time import utcnow
 from app.db.session import SessionLocal
 from app.models import Alert, Camera, Event, Source
 from app.modules.alerting.rules import evaluate_event
+from app.modules.notify.dispatch import schedule_alert_dispatch
 from app.schemas.alert import AlertOut
 from app.schemas.event import EventOut
 
@@ -109,6 +110,8 @@ async def persist_camera_events(
             await bus.publish({"kind": "event", "data": payload})
         for payload in alert_payloads:
             await bus.publish({"kind": "alert", "data": payload})
+        if alert_payloads:
+            schedule_alert_dispatch(alert_payloads)
 
         if event_payloads:
             logger.info(

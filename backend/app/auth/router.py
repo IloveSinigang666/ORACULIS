@@ -33,8 +33,9 @@ auth_backend = AuthenticationBackend(
 fastapi_users = FastAPIUsers[User, uuid.UUID](get_user_manager, [auth_backend])
 
 current_active_user = fastapi_users.current_user(active=True)
-# Ready for Phase 6 endpoint protection:
 current_superuser = fastapi_users.current_user(active=True, superuser=True)
+# Optional variant used by the RBAC dependency (no token = anonymous).
+optional_user = fastapi_users.current_user(active=True, optional=True)
 
 
 def build_auth_routers() -> list[tuple[str, APIRouter]]:

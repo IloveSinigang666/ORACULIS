@@ -24,6 +24,7 @@ from app.core.time import utcnow
 from app.db.session import SessionLocal
 from app.models import Alert, Event, Source
 from app.modules.alerting.rules import evaluate_event
+from app.modules.notify.dispatch import schedule_alert_dispatch
 from app.schemas.alert import AlertOut
 from app.schemas.event import EventOut
 
@@ -88,6 +89,8 @@ class FeedCollector(ABC):
                 await bus.publish({"kind": "event", "data": event_payload(event)})
             for alert in alerts:
                 await bus.publish({"kind": "alert", "data": alert_payload(alert)})
+            if alerts:
+                schedule_alert_dispatch([alert_payload(alert) for alert in alerts])
 
             if events:
                 logger.info("feed %s: +%d events, %d alerts", self.key, len(events), len(alerts))

@@ -3,7 +3,7 @@ import maplibregl from 'maplibre-gl'
 import { useQuery } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import { api, type CameraInfo, type EventItem } from '../../lib/api'
+import { api, type CameraInfo, type EventItem, type GeoLayerInfo } from '../../lib/api'
 import { CAMERA_COLOR, eventTypeLabel, severityColor } from '../../lib/constants'
 import { selectDisplayedEvents, useEventsStore } from '../../stores/events'
 
@@ -51,6 +51,31 @@ function esriGrayStyle(name: 'dark' | 'light'): any {
   }
 }
 
+// Offline basemap (#56): the same Esri Canvas layers proxied + disk-cached by
+// the backend (`/api/v1/geo/tiles/...`). Viewed areas keep working with no
+// network; uncached tiles simply fail and MapLibre retains the last frame.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function cachedGrayStyle(): any {
+  const tile = (layer: 'base' | 'labels', variant: 'dark' | 'light') => ({
+    type: 'raster',
+    tiles: [`/api/v1/geo/tiles/${variant}/${layer}/{z}/{x}/{y}.png`],
+    tileSize: 256,
+    maxzoom: 16,
+  })
+  return {
+    version: 8,
+    name: 'oraculis-offline-cache',
+    sources: {
+      base: { ...tile('base', 'dark'), attribution: 'Esri — cached locally' },
+      labels: tile('labels', 'dark'),
+    },
+    layers: [
+      { id: 'cached-base', type: 'raster', source: 'base' },
+      { id: 'cached-labels', type: 'raster', source: 'labels' },
+    ],
+  }
+}
+
 // Satellite basemap: Esri World Imagery desaturated to greyscale (theme) —
 // raster-saturation -1 keeps it monochrome, brightness lifted so it is not
 // a black void at night.
@@ -83,6 +108,62 @@ const BASEMAPS: Record<string, any> = {
   grey: esriGrayStyle('dark'),
   light: esriGrayStyle('light'),
   satellite: SATELLITE_STYLE,
+  offline: cachedGrayStyle(),
+}
+
+// Imported GeoJSON layers (#55): tag each feature with its layer colour so a
+// single paint expression renders every layer correctly.
+function layerData(layer: GeoLayerInfo): GeoJSON.FeatureCollection {
+  const data = layer.data ?? { type: 'FeatureCollection', features: [] }
+  return {
+    type: 'FeatureCollection',
+    features: (data.features ?? []).map((feature) => ({
+      ...feature,
+      properties: { ...(feature.properties ?? {}), __color: layer.color },
+    })),
+  }
+}
+
+function addGeoLayers(map: maplibregl.Map, layers: GeoLayerInfo[]) {
+  for (const layer of layers) {
+    const sourceId = `geo-src-${layer.id}`
+    if (!map.getSource(sourceId)) {
+      map.addSource(sourceId, { type: 'geojson', data: layerData(layer) })
+    }
+    const suffix = layer.id.slice(0, 8)
+    if (!map.getLayer(`geo-fill-${suffix}`)) {
+      map.addLayer({
+        id: `geo-fill-${suffix}`,
+        type: 'fill',
+        source: sourceId,
+        filter: ['==', ['geometry-type'], 'Polygon'],
+        paint: { 'fill-color': ['coalesce', ['get', '__color'], '#d4d4d4'], 'fill-opacity': 0.14 },
+      })
+    }
+    if (!map.getLayer(`geo-line-${suffix}`)) {
+      map.addLayer({
+        id: `geo-line-${suffix}`,
+        type: 'line',
+        source: sourceId,
+        filter: ['in', ['geometry-type'], ['literal', ['LineString', 'Polygon', 'MultiLineString', 'MultiPolygon']]],
+        paint: { 'line-color': ['coalesce', ['get', '__color'], '#d4d4d4'], 'line-width': 1.5 },
+      })
+    }
+    if (!map.getLayer(`geo-point-${suffix}`)) {
+      map.addLayer({
+        id: `geo-point-${suffix}`,
+        type: 'circle',
+        source: sourceId,
+        filter: ['in', ['geometry-type'], ['literal', ['Point', 'MultiPoint']]],
+        paint: {
+          'circle-radius': 4,
+          'circle-color': ['coalesce', ['get', '__color'], '#d4d4d4'],
+          'circle-stroke-width': 1,
+          'circle-stroke-color': '#141414',
+        },
+      })
+    }
+  }
 }
 
 function camerasToGeoJSON(cameras: CameraInfo[]): GeoJSON.FeatureCollection<GeoJSON.Point> {
@@ -192,11 +273,13 @@ export function MapPanel() {
   const fallbackRef = useRef(false)
 
   const events = useEventsStore(selectDisplayedEvents)
-  const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
+  const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite' | 'offline'>('grey')
   const [globe, setGlobe] = useState(false)
   const [heatmap, setHeatmap] = useState(false)
   const [measureMode, setMeasureMode] = useState<'off' | 'distance' | 'area'>('off')
   const [measurePoints, setMeasurePoints] = useState<[number, number][]>([])
+  const basemapRef = useRef(basemap)
+  basemapRef.current = basemap
   // The once-registered map click handler reads the mode through a ref.
   const measureModeRef = useRef(measureMode)
   measureModeRef.current = measureMode
@@ -211,6 +294,15 @@ export function MapPanel() {
 
   const camerasRef = useRef<CameraInfo[]>([])
   camerasRef.current = cameras ?? []
+
+  // Imported GeoJSON layers (#55)
+  const { data: geoLayers } = useQuery({
+    queryKey: ['geo-layers'],
+    queryFn: () => api.geoLayers(true),
+    staleTime: 30_000,
+  })
+  const geoLayersRef = useRef<GeoLayerInfo[]>([])
+  geoLayersRef.current = geoLayers ?? []
 
   // Init map once
   useEffect(() => {
@@ -228,6 +320,9 @@ export function MapPanel() {
 
     map.on('error', () => {
       // Basemap unreachable -> fall back to the keyless demo tiles (once).
+      // Skip when the user explicitly chose the offline cache: missing cache
+      // tiles are expected with no network, and MapLibre keeps the viewport.
+      if (basemapRef.current === 'offline') return
       if (!fallbackRef.current) {
         fallbackRef.current = true
         map.setStyle(DEMO_TILES_STYLE)
@@ -330,6 +425,9 @@ export function MapPanel() {
         camerasToGeoJSON(camerasRef.current),
       )
 
+      // Imported GeoJSON layers (#55)
+      addGeoLayers(map, geoLayersRef.current)
+
       // Measure tool layers (#48, #49)
       map.addSource('measure', { type: 'geojson', data: measureGeoJSON([]) })
       map.addLayer({
@@ -406,6 +504,18 @@ export function MapPanel() {
     const source = map.getSource('cameras') as maplibregl.GeoJSONSource | undefined
     source?.setData(camerasToGeoJSON(cameras))
   }, [cameras])
+
+  // Push imported GeoJSON layer updates into the map
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !readyRef.current || !geoLayers) return
+    addGeoLayers(map, geoLayers)
+    for (const layer of geoLayers) {
+      ;(map.getSource(`geo-src-${layer.id}`) as maplibregl.GeoJSONSource | undefined)?.setData(
+        layerData(layer),
+      )
+    }
+  }, [geoLayers])
 
   // Push measure vertices into the map layers
   useEffect(() => {
@@ -502,6 +612,7 @@ export function MapPanel() {
           'events-circle',
         )
       }
+      addGeoLayers(map, geoLayersRef.current)
       if (!map.getSource('measure')) map.addSource('measure', { type: 'geojson', data: measureGeoJSON([]) })
       if (!map.getLayer('measure-fill')) {
         map.addLayer({
@@ -573,10 +684,11 @@ export function MapPanel() {
 
       {/* Map toolbar (#2, #5, #43) */}
       <div className="absolute left-3 top-3 flex items-center gap-2 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-2 py-1.5">
-        {(['grey', 'light', 'satellite'] as const).map((name) => (
+        {(['grey', 'light', 'satellite', 'offline'] as const).map((name) => (
           <button
             key={name}
             onClick={() => setBasemap(name)}
+            title={name === 'offline' ? 'Disk-cached tiles (#56) — works without internet' : undefined}
             className={`rounded px-2 py-0.5 text-[10px] capitalize ${
               basemap === name ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
             }`}

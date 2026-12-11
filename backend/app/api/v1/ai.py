@@ -8,14 +8,14 @@ import json
 import logging
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.api.deps import SessionDep
 from app.core.config import settings
-from app.core.time import parse_iso, utcnow
+from app.core.time import iso_utc, parse_iso, utcnow
 from app.models import Source
 from app.models.event import Event
 from app.models.report import Report
@@ -34,6 +34,12 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 @router.get("/status")
 async def ai_status() -> dict:
     available = await ollama.is_available()
+    try:
+        from app.modules.vision.detector import YoloDetector
+
+        detector = YoloDetector.instance().stats()
+    except Exception:  # noqa: BLE001 - status must never fail
+        detector = {"available": False}
     return {
         "ollama_available": available,
         "base_url": settings.ollama_base_url,
@@ -41,6 +47,7 @@ async def ai_status() -> dict:
         "embed_model": settings.ollama_embed_model,
         "semantic_search": available,  # embeddings require Ollama
         "engine": "ollama" if available else "template-fallback",
+        "detector": detector,
     }
 
 
@@ -335,6 +342,69 @@ async def export_report(report_id: str, session: SessionDep) -> Response:
         content=report.content_md,
         media_type="text/markdown",
         headers={"Content-Disposition": f'attachment; filename="{safe_title}.md"'},
+    )
+
+
+@router.get("/reports/{report_id}/export")
+async def export_report_formats(
+    report_id: str,
+    session: SessionDep,
+    format: str = Query("json", pattern="^(json|md|csv|pdf)$"),
+) -> Response:
+    """JSON/CSV/PDF report exporting (#125, #134)."""
+    from uuid import UUID
+
+    from app.core.pdf import text_pdf
+
+    try:
+        report_uuid = UUID(report_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid report id") from exc
+    report = await session.get(Report, report_uuid)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    safe_title = "".join(c if c.isalnum() or c in " -_" else "_" for c in report.title)[:60] or "report"
+
+    if format == "md":
+        return Response(
+            content=report.content_md,
+            media_type="text/markdown",
+            headers={"Content-Disposition": f'attachment; filename="{safe_title}.md"'},
+        )
+    if format == "pdf":
+        return Response(
+            content=text_pdf(report.title, report.content_md.splitlines()),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{safe_title}.pdf"'},
+        )
+    if format == "csv":
+        import csv
+        import io
+
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["section", "line"])
+        for line in report.content_md.splitlines():
+            writer.writerow(["report", line])
+        return Response(
+            content=buffer.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": f'attachment; filename="{safe_title}.csv"'},
+        )
+
+    return Response(
+        content=json.dumps(
+            {
+                "id": str(report.id),
+                "title": report.title,
+                "engine": report.engine,
+                "event_count": report.event_count,
+                "created_at": iso_utc(report.created_at),
+                "content_md": report.content_md,
+            }
+        ),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{safe_title}.json"'},
     )
 
 

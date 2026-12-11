@@ -7,9 +7,9 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 | **1. Foundation** | Repo scaffold (uv + pnpm), core event bus, SQLite + FTS5 schema, fastapi-users auth, dashboard shell (MapLibre + SSE feed), 3 feeds (quakes, weather, flights) on APScheduler, alerts basics | ~25 | Live map with real-time events from 3 public sources, Dockerized | ✅ **Done (backend verified; UI visual check pending)** |
 | **2. Cameras & Vision** | MediaMTX + camera manager (webcam, RTSP, files) + Vision engine (YOLO11 detect, classify, motion, counting, tracking, privacy masking #40) | ~29 | Webcam/RTSP feed with live YOLO boxes (WebRTC, sub-second) and motion alerts on map | ✅ **Done** — recording/obstruction/enhancement/MediaMTX verified; webcam visual check pending |
 | **3. AI Engine** | Ollama + sqlite-vec RAG, NL search, summaries, report generation, assistant, confidence scoring | ~16 | Ask "show quake activity past 24h" in chat → results + summary | ✅ **Done** — E2E verified with llama3.2:1b; multimodal/video deferred |
-| **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | 🚧 **Core done** — Global Crisis E2E; measurements/offline maps/GeoJSON tools deferred |
-| **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ⬜ |
-| **6. Investigation + Data/Security + Admin** | Cases, graphs (Cytoscape), evidence, RBAC/audit (#136–137), exports, retention, Litestream backups, ntfy notifications, system monitoring (Grafana optional), plugin/module mgmt | ~55 | Full platform per spec, offline-capable, one-command deploy | ⬜ |
+| **4. GEOINT + Simulation** | Satellite layers, measurements, GeoJSON, offline maps, MapLibre globe + deck.gl layers, full simulation engine + scenario editor | ~25 | Demo mode: simulated global crisis scenario played back cinematically | ✅ **Done** — Global Crisis + GeoJSON import/export + offline tile cache verified |
+| **5. Cyber** | Asset discovery, topology, threat feeds, CVE/DNS/cert intel, correlation | ~16 | Network map of own lab with live health + threat overlays | ✅ **Done** — authorized-asset monitor, CVE feed, dashboard overlay |
+| **6. Investigation + Data/Security + Admin** | Cases, graphs (Cytoscape), evidence, RBAC/audit (#136–137), exports, retention, Litestream backups, ntfy notifications, system monitoring (Grafana optional), plugin/module mgmt | ~55 | Full platform per spec, offline-capable, one-command deploy | ✅ **Done** — workspace/notifications/admin/backups/offline status; Litestream + Grafana optional |
 
 ## Phase 1 task breakdown
 
@@ -75,6 +75,30 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
       (haversine km, spherical-excess km²)
 - [x] Geographic clustering (#8): MapLibre cluster bubbles on the World Cams
       globe (client-side, no deck.gl needed)
+- [x] GeoJSON import/export (#54, #55): validated FeatureCollections (5k cap)
+      stored in `geo_layers`, rendered as MapLibre fill/line/circle layers,
+      exports for events/cameras/layers
+- [x] Offline maps (#56): backend raster-tile proxy + disk cache
+      (`/api/v1/geo/tiles/...`), `offline` basemap in MapLibre, cache stats
+
+### Phase 6 additions
+
+- [x] Investigation workspace: cases, notes, evidence upload + SHA-256
+      verification (#117, #126), optional Fernet encryption at rest (#138)
+- [x] Timeline reconstruction (#120), relationship graphs (#114), cross-source
+      correlation graph API (#115), bookmarks (#119)
+- [x] Case + report exports: JSON / CSV / Markdown / PDF (#125, #134),
+      template-generated incident reports (#113)
+- [x] Notification channels (#111 ntfy, #112 webhooks): HMAC-signed payloads,
+      severity thresholds, delivery log, browser desktop alerts
+- [x] System-health alerts (#106) wired into the normal event/alert pipeline
+- [x] System administration (#153–#166): CPU/RAM/disk/GPU + process stats,
+      AI inference perf, API request metrics, background-job control,
+      module/plugin registry, log viewer, redacted config, ONNX model registry,
+      offline/connectivity status
+- [x] Local SQLite snapshot backups (#132) + configurable retention/purge (#133, #141)
+- [x] RBAC roles (#136) with opt-in enforcement + audit trail (#137)
+- [x] 71/71 tests · `npm run build` passes
 
 ### Windy world-camera globe (post-Phase-4 addition)
 

@@ -79,9 +79,9 @@ Legend:
 | 51 | Infrastructure mapping | 4 | ⬜ |
 | 52 | Geographic boundary visualization | 4 | ⬜ |
 | 53 | Environmental change comparison | 4 | ⬜ |
-| 54 | Geographic data import and export | 4 | ⬜ |
-| 55 | GeoJSON support | 4 | ⬜ |
-| 56 | Offline map support | 4 | ⬜ |
+| 54 | Geographic data import and export | 4 | ✅ GeoJSON import (5k features) + event/camera/layer exports |
+| 55 | GeoJSON support | 4 | ✅ validated FeatureCollections stored in geo_layers + MapLibre render |
+| 56 | Offline map support | 4 | ✅ backend tile proxy + disk cache + offline basemap |
 
 ## Module 5 — Public Data Intelligence (12 sources)
 
@@ -151,32 +151,32 @@ Legend:
 | 103 | Environmental hazard alerts | 1 | ✅ severe-weather + quake rules seeded (fired on real M5.1) |
 | 104 | Camera offline alerts | 2 | ✅ offline events + seeded rule (E2E verified); obstruction alerts too |
 | 105 | Network anomaly alerts | 5 | ⬜ |
-| 106 | System health alerts | 6 | ⬜ |
+| 106 | System health alerts | 6 | ✅ threshold sampler → event → seeded rule → alerts |
 | 107 | Event severity classification | 1 | ✅ 5-level severity scale applied by collectors |
 | 108 | Alert deduplication | 1 | 🚧 per-rule dedup window (basic path exercised) |
-| 109 | Event acknowledgment | 1 | 🚧 acknowledge endpoint (UI in later phase) |
+| 109 | Event acknowledgment | 1 | ✅ acknowledge endpoint + alerts inbox UI |
 | 110 | Alert history | 1 | ✅ alerts table + inbox API |
-| 111 | Desktop notifications | 6 | ⬜ ntfy / Apprise |
-| 112 | Webhook notifications | 6 | ⬜ |
-| 113 | Automated incident report generation | 6 | ⬜ (AI-assisted in Phase 3) |
+| 111 | Desktop notifications | 6 | ✅ ntfy channels + browser Notification API |
+| 112 | Webhook notifications | 6 | ✅ HMAC-SHA256 signed webhooks + delivery log |
+| 113 | Automated incident report generation | 6 | ✅ template report from case bundle (AI report engine reusable) |
 
 ## Module 9 — Intelligence Investigation Workspace (13)
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 114 | Interactive relationship graphs | 6 | ⬜ Cytoscape.js |
-| 115 | Event correlation graphs | 6 | ⬜ |
-| 116 | Investigation case management | 6 | ⬜ |
-| 117 | Evidence attachment | 6 | ⬜ |
-| 118 | Analyst notes | 6 | ⬜ |
-| 119 | Event bookmarks | 6 | ⬜ |
-| 120 | Timeline reconstruction | 6 | ⬜ |
-| 121 | Source attribution | 6 | ⬜ |
-| 122 | Search and filtering | 3 | ⬜ FTS5 + semantic (Phase 3) |
-| 123 | Intelligence confidence levels | 3 | ⬜ |
-| 124 | Investigation history | 6 | ⬜ |
-| 125 | Report exporting | 6 | ⬜ JSON/CSV/PDF |
-| 126 | Evidence integrity verification | 6 | ⬜ SHA-256 |
+| 114 | Interactive relationship graphs | 6 | ✅ case relationship API + SVG graph view |
+| 115 | Event correlation graphs | 6 | ✅ `/graph/overview` from correlator groups |
+| 116 | Investigation case management | 6 | ✅ cases API + workspace UI |
+| 117 | Evidence attachment | 6 | ✅ 25 MB uploads per case, stored under data/evidence |
+| 118 | Analyst notes | 6 | ✅ case notes API + UI |
+| 119 | Event bookmarks | 6 | ✅ bookmark API + star action in the feed |
+| 120 | Timeline reconstruction | 6 | ✅ merged case/event/note/evidence timeline |
+| 121 | Source attribution | 6 | ✅ source_key on events + per-group sources in graphs |
+| 122 | Search and filtering | 3 | ✅ FTS5 + semantic search endpoint |
+| 123 | Intelligence confidence levels | 3 | ✅ confidence scores + reliability feedback |
+| 124 | Investigation history | 6 | ✅ case timeline + audit trail |
+| 125 | Report exporting | 6 | ✅ JSON / CSV / Markdown / PDF |
+| 126 | Evidence integrity verification | 6 | ✅ SHA-256 digest + on-demand re-verify |
 
 ## Module 10 — Data Management and Security (16)
 
@@ -187,16 +187,16 @@ Legend:
 | 129 | Historical event storage | 1 | ✅ events store with universal schema (verified) |
 | 130 | Data normalization | 1 | ✅ feed normalizers produce unified Event schema |
 | 131 | Duplicate detection | 1 | 🚧 dedup_key unique index + collector-side filtering |
-| 132 | Automatic database backups | 6 | ⬜ Litestream |
-| 133 | Configurable retention policies | 1 | 🚧 retention_days setting + maintenance job |
-| 134 | JSON, CSV and PDF exports | 6 | ⬜ |
+| 132 | Automatic database backups | 6 | ✅ SQLite online snapshots + scheduled job (Litestream optional) |
+| 133 | Configurable retention policies | 1 | ✅ retention_days + maintenance job + admin purge API |
+| 134 | JSON, CSV and PDF exports | 6 | ✅ cases + reports (dependency-free PDF writer) |
 | 135 | User authentication | 1 | ✅ fastapi-users JWT (login verified) |
-| 136 | Role-based access control | 6 | ⬜ admin/analyst/viewer |
-| 137 | Audit logging | 6 | ⬜ |
-| 138 | Data encryption | 6 | ⬜ |
+| 136 | Role-based access control | 6 | ✅ viewer/analyst/admin roles + opt-in enforcement |
+| 137 | Audit logging | 6 | ✅ middleware records API requests + admin audit UI |
+| 138 | Data encryption | 6 | ✅ optional Fernet encryption for evidence at rest |
 | 139 | API authentication | 1 | 🚧 JWT bearer endpoints mounted (endpoints open in dev) |
-| 140 | Privacy controls | 2 | ⬜ privacy masking integration |
-| 141 | Data deletion management | 6 | ⬜ |
+| 140 | Privacy controls | 2 | ✅ per-camera privacy masks applied at ingest |
+| 141 | Data deletion management | 6 | ✅ scoped purge API + retention cutoff |
 | 142 | Data source permission management | 1 | 🚧 sources registry with enabled toggle |
 
 
@@ -219,20 +219,20 @@ Legend:
 
 | # | Feature | Phase | Status |
 |---|---|---|---|
-| 153 | CPU utilization monitoring | 6 | ⬜ psutil (+ Grafana optional) |
-| 154 | GPU utilization monitoring | 6 | ⬜ |
-| 155 | RAM monitoring | 6 | ⬜ |
-| 156 | Storage monitoring | 6 | ⬜ |
-| 157 | AI inference performance | 3 | ⬜ |
+| 153 | CPU utilization monitoring | 6 | ✅ psutil system + process stats (Grafana optional) |
+| 154 | GPU utilization monitoring | 6 | ✅ nvidia-smi telemetry when present |
+| 155 | RAM monitoring | 6 | ✅ system + process RSS stats |
+| 156 | Storage monitoring | 6 | ✅ disk usage + free-space stats |
+| 157 | AI inference performance | 3 | ✅ detector count/avg/last inference latency |
 | 158 | Data source availability | 1 | ✅ source health tracking + online stats (verified) |
-| 159 | API request monitoring | 6 | ⬜ |
-| 160 | Module management | 6 | ⬜ |
-| 161 | Plugin management | 6 | ⬜ |
-| 162 | Background task management | 6 | ⬜ |
-| 163 | System logs | 1 | 🚧 structured logging (backend) |
-| 164 | Configuration management | 6 | ⬜ pydantic-settings based |
-| 165 | Model management | 3 | ⬜ ONNX model registry |
-| 166 | Offline operation | 6 | ⬜ local-first stack by design |
+| 159 | API request monitoring | 6 | ✅ dependency-free middleware + top-path metrics |
+| 160 | Module management | 6 | ✅ module registry + enablement view |
+| 161 | Plugin management | 6 | ✅ AST manifest discovery (no code execution) |
+| 162 | Background task management | 6 | ✅ scheduler list + run-now API/UI |
+| 163 | System logs | 1 | ✅ structured logging + in-memory ring buffer viewer |
+| 164 | Configuration management | 6 | ✅ redacted pydantic-settings view |
+| 165 | Model management | 3 | ✅ ONNX registry with SHA-256 + load state |
+| 166 | Offline operation | 6 | ✅ connectivity probe + tile cache status |
 
 ---
 

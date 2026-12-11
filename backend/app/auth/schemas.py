@@ -5,6 +5,7 @@ from fastapi_users import schemas
 
 class UserRead(schemas.BaseUser[uuid.UUID]):
     display_name: str | None = None
+    role: str = "analyst"
 
 
 class UserCreate(schemas.BaseUserCreate):

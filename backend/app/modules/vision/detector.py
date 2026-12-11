@@ -10,7 +10,8 @@ the pipeline keeps running with motion detection only.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+import time
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
@@ -74,6 +75,10 @@ class YoloDetector:
         self.available = False
         self._session = None
         self._input_name = ""
+        # AI inference performance counters (#157)
+        self.inference_count = 0
+        self.inference_total_ms = 0.0
+        self.last_inference_ms = 0.0
         self._load()
 
     @classmethod
@@ -122,7 +127,12 @@ class YoloDetector:
         canvas[dy : dy + nh, dx : dx + nw] = resized
 
         blob = canvas[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255.0
+        started = time.perf_counter()
         output = self._session.run(None, {self._input_name: blob})[0]
+        elapsed_ms = (time.perf_counter() - started) * 1000
+        self.inference_count += 1
+        self.inference_total_ms += elapsed_ms
+        self.last_inference_ms = elapsed_ms
 
         preds = np.asarray(output[0]).T  # (8400, 4+nc)
         boxes_cxcywh = preds[:, :4]
@@ -164,6 +174,20 @@ class YoloDetector:
                 )
             )
         return detections
+
+    def stats(self) -> dict:
+        """Inference performance snapshot (#157)."""
+        return {
+            "available": self.available,
+            "model": self.model_path.name,
+            "inference_count": self.inference_count,
+            "avg_inference_ms": round(
+                self.inference_total_ms / self.inference_count, 2
+            )
+            if self.inference_count
+            else None,
+            "last_inference_ms": round(self.last_inference_ms, 2) if self.inference_count else None,
+        }
 
 
 def _nms(boxes: np.ndarray, scores: np.ndarray, iou_threshold: float) -> list[int]:

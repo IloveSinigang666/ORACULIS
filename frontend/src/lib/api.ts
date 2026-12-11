@@ -164,6 +164,97 @@ export interface WorldcamStats {
   last_result: { requests_used: number; cams_upserted: number; aborted: string | null }
 }
 
+// Notifications (Phase 6: #111 ntfy, #112 webhooks)
+export interface NotificationChannelInfo {
+  id: string
+  key: string
+  name: string
+  kind: 'ntfy' | 'webhook'
+  target: string
+  has_secret: boolean
+  min_severity: number
+  enabled: boolean
+  delivery_count: number
+  failure_count: number
+  last_success_at: string | null
+  last_error: string | null
+  created_at: string
+}
+
+export interface NotificationDeliveryInfo {
+  id: string
+  channel: string
+  status: string
+  attempts: number
+  detail: string | null
+  alert_id: string | null
+  created_at: string
+}
+
+// Admin observability (Phase 6)
+export interface AdminMetrics {
+  uptime_seconds: number
+  total: number
+  by_status: Record<string, number>
+  by_method: Record<string, number>
+  top_paths: { path: string; count: number; errors: number; avg_ms: number; max_ms: number }[]
+  last_request_at: number | null
+}
+
+export interface AdminJob {
+  id: string
+  name: string
+  trigger: string
+  next_run_at: string | null
+  pending: boolean
+}
+
+export interface AdminSystem {
+  cpu_percent: number
+  cpu_cores: number
+  memory_percent: number
+  memory_used_gb: number
+  memory_total_gb: number
+  disk_percent: number
+  disk_free_gb: number
+  process: { cpu_percent: number; rss_mb: number; threads: number }
+  gpu: {
+    name: string
+    utilization_percent: number
+    memory_used_mb: number
+    memory_total_mb: number
+    temperature_c: number
+  } | null
+}
+
+// GEOINT layers + offline tile cache (#54–#56)
+export interface GeoLayerInfo {
+  id: string
+  name: string
+  description: string | null
+  color: string
+  feature_count: number
+  created_at: string
+  data?: GeoJSON.FeatureCollection
+}
+
+export interface GeoTileStats {
+  tiles: number
+  size_mb: number
+  styles: Record<string, number>
+  root: string
+  offline_ready: boolean
+}
+
+export interface GeoStats {
+  layers: number
+  layer_features: number
+  tile_cache: GeoTileStats
+  max_import_features: number
+  tile_styles: string[]
+  tile_url_template: string
+}
+
 // AI Engine (Phase 3)
 export interface AIStatus {
   ollama_available: boolean
@@ -245,6 +336,55 @@ export const api = {
     getJson<AlertInfo[]>(`/api/v1/alerts${acknowledged === undefined ? '' : `?acknowledged=${acknowledged}`}`),
   acknowledgeAlert: (id: string) => postJson<AlertInfo>(`/api/v1/alerts/${id}/acknowledge`),
 
+  // Notifications (Phase 6)
+  notifyChannels: () => getJson<NotificationChannelInfo[]>('/api/v1/notify/channels'),
+  createNotifyChannel: (payload: {
+    name: string
+    kind: 'ntfy' | 'webhook'
+    target: string
+    secret?: string | null
+    min_severity?: number
+    enabled?: boolean
+  }) => sendJson<NotificationChannelInfo>('POST', '/api/v1/notify/channels', payload),
+  updateNotifyChannel: (id: string, patch: Partial<{ name: string; target: string; secret: string; min_severity: number; enabled: boolean }>) =>
+    sendJson<NotificationChannelInfo>('PATCH', `/api/v1/notify/channels/${id}`, patch),
+  deleteNotifyChannel: (id: string) =>
+    sendJson<{ deleted: boolean }>('DELETE', `/api/v1/notify/channels/${id}`),
+  testNotifyChannel: (id: string) =>
+    postJson<{ delivered: boolean; detail: string }>(`/api/v1/notify/channels/${id}/test`),
+  notifyDeliveries: () => getJson<NotificationDeliveryInfo[]>('/api/v1/notify/deliveries?limit=50'),
+  notifyStats: () =>
+    getJson<{ channels: number; enabled: number; sent: number; failed: number }>('/api/v1/notify/stats'),
+
+  // Admin observability (Phase 6)
+  adminSystem: () => getJson<AdminSystem>('/api/v1/admin/system'),
+  adminMetrics: () => getJson<AdminMetrics>('/api/v1/admin/metrics'),
+  adminJobs: () => getJson<AdminJob[]>('/api/v1/admin/jobs'),
+  runAdminJob: (id: string) =>
+    postJson<{ triggered: boolean; id: string }>(`/api/v1/admin/jobs/${encodeURIComponent(id)}/run`),
+  adminLogs: (limit = 100, level = 'INFO') =>
+    getJson<{ level: string; count: number; lines: string[] }>(`/api/v1/admin/logs?limit=${limit}&level=${level}`),
+  adminConfig: () =>
+    getJson<{ environment: string; version: string; database: string; values: Record<string, unknown> }>(
+      '/api/v1/admin/config',
+    ),
+  adminModules: () =>
+    getJson<{ key: string; name: string; phase: number; enabled: boolean; sources?: Record<string, boolean> }[]>(
+      '/api/v1/admin/modules',
+    ),
+  adminPlugins: () =>
+    getJson<{ file: string; key: string; name: string; version: string; description: string; enabled: boolean }[]>(
+      '/api/v1/admin/plugins',
+    ),
+  adminModels: () =>
+    getJson<{ name: string; size_mb: number; sha256: string; loaded: boolean; modified_at: string }[]>(
+      '/api/v1/admin/models',
+    ),
+  adminConnectivity: () =>
+    getJson<{ internet: boolean; mode: string; tile_cache: GeoTileStats; checked_at: string }>(
+      '/api/v1/admin/connectivity',
+    ),
+
   // Cameras (Phase 2)
   cameras: () => getJson<CameraInfo[]>('/api/v1/cameras'),
   createCamera: (payload: CameraCreatePayload) =>
@@ -275,6 +415,25 @@ export const api = {
   untrackWorldcam: (webcamId: number) =>
     sendJson<{ tracked: boolean }>('DELETE', `/api/v1/worldcams/${webcamId}/track`),
 
+  // GEOINT layers + offline tiles (#54–#56)
+  geoLayers: (includeData = false) =>
+    getJson<GeoLayerInfo[]>(`/api/v1/geo/layers${includeData ? '?include_data=true' : ''}`),
+  geoLayer: (id: string) => getJson<GeoLayerInfo>(`/api/v1/geo/layers/${id}`),
+  importGeoLayer: (payload: {
+    name: string
+    description?: string | null
+    color?: string
+    data: GeoJSON.FeatureCollection
+  }) => sendJson<{ id: string; name: string; feature_count: number }>('POST', '/api/v1/geo/layers', payload),
+  deleteGeoLayer: (id: string) =>
+    sendJson<{ deleted: boolean; id: string }>('DELETE', `/api/v1/geo/layers/${id}`),
+  geoStats: () => getJson<GeoStats>('/api/v1/geo/stats'),
+  geoTileStats: () => getJson<GeoTileStats>('/api/v1/geo/tiles/stats'),
+  purgeGeoTiles: () => sendJson<{ purged_tiles: number }>('DELETE', '/api/v1/geo/tiles'),
+  geoEventExportUrl: (hours = 24) =>
+    `/api/v1/geo/export/events?since_hours=${hours}&download=true`,
+  geoCameraExportUrl: () => '/api/v1/geo/export/cameras?download=true',
+
   // AI engine (Phase 3)
   aiStatus: () => getJson<AIStatus>('/api/v1/ai/status'),
   aiSearch: (query: string, limit = 20) =>
@@ -299,4 +458,122 @@ export const api = {
     sendJson<{ anomalies: unknown[]; persisted: number }>('POST', '/api/v1/ai/analyze/anomalies'),
   aiAnalyzeCorrelations: () =>
     sendJson<{ groups: unknown[]; persisted: number }>('POST', '/api/v1/ai/analyze/correlations'),
+
+  // Investigation workspace (Phase 6: #114–#126)
+  cases: () => getJson<CaseInfo[]>('/api/v1/cases'),
+  caseDetail: (id: string) => getJson<CaseDetail>(`/api/v1/cases/${id}`),
+  createCase: (payload: { title: string; severity?: string; description?: string }) =>
+    sendJson<CaseInfo>('POST', '/api/v1/cases', payload),
+  closeCase: (id: string) => postJson<{ status: string }>(`/api/v1/cases/${id}/close`),
+  addCaseNote: (id: string, content: string, author?: string) =>
+    sendJson<unknown>('POST', `/api/v1/cases/${id}/notes`, { content, author: author ?? null }),
+  attachCaseEvent: (id: string, eventId: string, note?: string) =>
+    sendJson<unknown>('POST', `/api/v1/cases/${id}/events`, { event_id: eventId, note: note ?? null }),
+  caseTimeline: (id: string) =>
+    getJson<{ case: string; entries: CaseTimelineEntry[] }>(`/api/v1/cases/${id}/timeline`),
+  caseGraph: (id: string) => getJson<CaseGraph>(`/api/v1/cases/${id}/graph`),
+  generateCaseReport: (id: string) =>
+    postJson<{ id: string; title: string; content_md: string }>(`/api/v1/cases/${id}/report`),
+  caseExportUrl: (id: string, format: 'json' | 'csv' | 'md' | 'pdf') =>
+    `/api/v1/cases/${id}/export?format=${format}`,
+  caseEvidence: (id: string) => getJson<CaseEvidence[]>(`/api/v1/cases/${id}/evidence`),
+  uploadCaseEvidence: async (id: string, file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    const response = await fetch(`/api/v1/cases/${id}/evidence`, { method: 'POST', body })
+    if (!response.ok) throw new Error(`Upload failed (${response.status})`)
+    return (await response.json()) as { id: string; filename: string; sha256: string }
+  },
+  verifyCaseEvidence: (id: string, evidenceId: string) =>
+    postJson<{ ok: boolean; expected: string; actual: string }>(
+      `/api/v1/cases/${id}/evidence/${evidenceId}/verify`,
+    ),
+  deleteCaseEvidence: (id: string, evidenceId: string) =>
+    sendJson<{ deleted: boolean }>('DELETE', `/api/v1/cases/${id}/evidence/${evidenceId}`),
+
+  // Bookmarks + correlation graph (Phase 6: #115, #119)
+  bookmarks: () => getJson<BookmarkInfo[]>('/api/v1/bookmarks'),
+  bookmarkEvent: (eventId: string, note?: string) =>
+    sendJson<BookmarkInfo>('POST', `/api/v1/bookmarks/${eventId}`, { note: note ?? null }),
+  removeBookmark: (eventId: string) =>
+    sendJson<{ deleted: boolean }>('DELETE', `/api/v1/bookmarks/${eventId}`),
+  graphOverview: () =>
+    getJson<{ groups: CorrelationGroup[]; generated_at: string }>('/api/v1/graph/overview'),
+
+  // Backups + data management (Phase 6: #132, #141)
+  adminBackups: () => getJson<BackupInfo[]>('/api/v1/admin/backups'),
+  createBackup: () => postJson<BackupInfo>('/api/v1/admin/backups'),
+  deleteBackup: (name: string) =>
+    sendJson<{ deleted: boolean }>('DELETE', `/api/v1/admin/backups/${encodeURIComponent(name)}`),
+  adminData: () =>
+    getJson<{
+      retention_days: number
+      counts: Record<string, number>
+      backup_dir: string
+    }>('/api/v1/admin/data'),
+  purgeData: (payload: { scope: string; older_than_days: number; confirm: boolean }) =>
+    sendJson<{ purged: Record<string, number> }>('POST', '/api/v1/admin/data/purge', payload),
+}
+
+export interface CaseInfo {
+  id: string
+  key: string
+  title: string
+  status: string
+  severity: string
+  created_at: string
+}
+
+export interface CaseTimelineEntry {
+  kind: string
+  at: string
+  title: string
+  detail: string
+  id?: string
+  severity?: string
+}
+
+export interface CaseDetail extends CaseInfo {
+  description: string | null
+  events?: { id: string; title: string; severity: string; occurred_at: string }[]
+  notes?: { content: string; author: string | null; created_at: string }[]
+}
+
+export interface CaseEvidence {
+  id: string
+  filename: string
+  content_type: string | null
+  size_bytes: number
+  sha256: string
+  encrypted: boolean
+  created_at: string
+}
+
+export interface CaseGraph {
+  nodes: { id: string; label: string; kind: string; severity: string; type?: string }[]
+  edges: { from: string; to: string; kind: string }[]
+}
+
+export interface BookmarkInfo {
+  id: string
+  event_id: string
+  note: string | null
+  created_at: string
+  event: { title: string; type: string; severity: string; occurred_at: string | null }
+}
+
+export interface CorrelationGroup {
+  id: string
+  types: string[]
+  sources: string[]
+  nodes: { id: string; label: string; kind: string; severity: string; type?: string; source_key?: string }[]
+  edges: { from: string; to: string; kind: string }[]
+}
+
+export interface BackupInfo {
+  name: string
+  size_bytes: number
+  created_at?: string
+  modified_at?: string
+  pruned?: number
 }

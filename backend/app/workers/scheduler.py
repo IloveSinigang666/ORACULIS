@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.core.config import settings
+from app.modules.alerting.health import run_health_check
+from app.modules.backup import run_backup_job
 from app.modules.cyber.monitor import run_monitor_cycle
 from app.modules.feeds.base import FeedCollector
 from app.modules.feeds.cve import CVEFeed
@@ -38,7 +40,13 @@ def build_collectors() -> list[FeedCollector]:
     ]
 
 
+_SCHEDULER: AsyncIOScheduler | None = None
 _COLLECTORS: dict[str, FeedCollector] | None = None
+
+
+def get_scheduler() -> AsyncIOScheduler | None:
+    """Expose the running scheduler for the admin task-management API (#162)."""
+    return _SCHEDULER
 
 
 def get_collectors() -> dict[str, FeedCollector]:
@@ -49,7 +57,9 @@ def get_collectors() -> dict[str, FeedCollector]:
 
 
 def create_scheduler() -> AsyncIOScheduler:
+    global _SCHEDULER
     scheduler = AsyncIOScheduler(timezone="UTC")
+    _SCHEDULER = scheduler
 
     for collector in build_collectors():
         scheduler.add_job(
@@ -116,6 +126,35 @@ def create_scheduler() -> AsyncIOScheduler:
         coalesce=True,
         misfire_grace_time=60,
     )
+    # Phase 6 — local database snapshots (#132)
+    if settings.backup_interval > 0:
+        scheduler.add_job(
+            run_backup_job,
+            trigger="interval",
+            seconds=settings.backup_interval,
+            id="system:backup",
+            name="SQLite snapshot backup",
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=600,
+        )
+        logger.info(
+            "Scheduled database snapshot every %ds (retention %d)",
+            settings.backup_interval,
+            settings.backup_retention,
+        )
+
+    # Phase 6 — system health alerts (#106)
+    scheduler.add_job(
+        run_health_check,
+        trigger="interval",
+        seconds=settings.health_check_interval,
+        id="system:health",
+        name="System health thresholds",
+        max_instances=1,
+        coalesce=True,
+        misfire_grace_time=60,
+    )
     # Phase 5 — cyber asset monitoring (#88)
     scheduler.add_job(
         run_monitor_cycle,
@@ -145,6 +184,13 @@ def create_scheduler() -> AsyncIOScheduler:
             "Scheduled worldcam catalog sweep every %ds (budget %d requests/cycle)",
             settings.windy_sync_interval, settings.windy_sync_budget,
         )
+    logger.info(
+        "Scheduled system health check every %ds (thresholds cpu=%d%% mem=%d%% disk=%d%%)",
+        settings.health_check_interval,
+        settings.health_cpu_percent,
+        settings.health_memory_percent,
+        settings.health_disk_percent,
+    )
     logger.info(
         "Scheduled AI jobs: embed-backfill %ds, anomaly %ds, correlation %ds, reliability %ds",
         settings.embed_backfill_interval,
