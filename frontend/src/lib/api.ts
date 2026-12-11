@@ -130,6 +130,8 @@ export interface CameraCreatePayload {
 }
 
 // World camera catalog (Windy Webcams)
+// List responses are slimmed (no thumbnail/player URLs) to keep the 60k+ point
+// globe fast; the single-cam detail endpoint always includes them.
 export interface WorldcamFeature {
   type: 'Feature'
   id: number
@@ -139,8 +141,8 @@ export interface WorldcamFeature {
     c: string // "City, Country"
     s: string | null // active | inactive
     v: number // view count
-    t: string | null // thumbnail URL
-    p: string | null // player (day embed) URL
+    t?: string | null // thumbnail URL (detail responses only)
+    p?: string | null // player (day embed) URL (detail responses only)
     tr: 0 | 1 // tracked
   }
   geometry: { type: 'Point'; coordinates: [number, number] }
@@ -408,6 +410,7 @@ export const api = {
     ).toString()
     return getJson<WorldcamListResponse>(`/api/v1/worldcams${qs ? `?${qs}` : ''}`)
   },
+  worldcam: (webcamId: number) => getJson<WorldcamFeature>(`/api/v1/worldcams/${webcamId}`),
   worldcamStats: () => getJson<WorldcamStats>('/api/v1/worldcams/stats'),
   startWorldcamSync: () => postJson<{ started: boolean; running: boolean }>('/api/v1/worldcams/sync'),
   trackWorldcam: (webcamId: number) =>

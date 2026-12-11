@@ -205,7 +205,12 @@ def test_worldcams_geojson_and_filters() -> None:
         assert data["total"] == 3
         assert data["features"][0]["properties"]["v"] == 900  # view_count desc
         feature = data["features"][0]
-        assert set(feature["properties"]) == {"id", "n", "c", "s", "v", "t", "p", "tr"}
+        # List payloads are slimmed (no thumbnail/player URLs) for the 60k globe.
+        assert set(feature["properties"]) == {"id", "n", "c", "s", "v", "tr"}
+
+        detail = client.get("/api/v1/worldcams/102").json()
+        assert detail["properties"]["p"] == "https://player/2"
+        assert "t" in detail["properties"]
 
         live = client.get("/api/v1/worldcams", params={"live_only": "true"}).json()
         assert live["total"] == 2

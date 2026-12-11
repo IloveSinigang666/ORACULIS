@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 
 from app.api.v1.router import api_router
 from app.auth.router import build_auth_routers
@@ -72,6 +73,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Large payloads (the 60k+ cam GeoJSON, exports) compress ~85-90% on the wire.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 # API request monitoring (#159): process-local aggregates, no dependencies.

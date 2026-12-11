@@ -72,8 +72,8 @@ const BASEMAPS: Record<string, any> = {
   satellite: SATELLITE_STYLE,
 }
 
-/** Globe bubbles stay dense worldwide; zoomed-in views load every cam in view. */
-const GLOBAL_LIMIT = 12000
+/** Page size for the catalog scan: the globe loads every matching cam in pages. */
+const PAGE_SIZE = 25000
 const BBOX_ZOOM_THRESHOLD = 4.5
 
 // Greyscale camera bubbles: light greys on the charcoal basemap —
@@ -154,6 +154,7 @@ export function WorldCamsPage() {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const readyRef = useRef(false)
+  const fetchSeq = useRef(0)
 
   const [selected, setSelected] = useState<WorldcamFeature | null>(null)
   const [searchInput, setSearchInput] = useState('')
@@ -173,6 +174,9 @@ export function WorldCamsPage() {
 
   const [geoData, setGeoData] = useState<GeoJSON.FeatureCollection<GeoJSON.Point>>(emptyFC)
   const [total, setTotal] = useState(0)
+  const [loadingProgress, setLoadingProgress] = useState<{ loaded: number; total: number } | null>(
+    null,
+  )
 
   // Debounce search input
   useEffect(() => {
@@ -180,28 +184,39 @@ export function WorldCamsPage() {
     return () => clearTimeout(t)
   }, [searchInput])
 
-  // Debounced data fetch: global top set at low zoom, full viewport at high zoom.
+  // Debounced data fetch: every matching cam is loaded in pages of PAGE_SIZE —
+  // the entire globe at low zoom, and the complete viewport at high zoom.
   const fetchData = useCallback(
     async (map: maplibregl.Map) => {
+      const seq = ++fetchSeq.current
       const zoom = map.getZoom()
-      const params: Record<string, string | number | boolean> = {
-        limit: GLOBAL_LIMIT,
-        live_only: liveOnly,
-      }
+      const params: Record<string, string | number | boolean> = { live_only: liveOnly }
       if (search) params.search = search
       if (zoom >= BBOX_ZOOM_THRESHOLD) {
         const b = map.getBounds()
         const west = Math.max(-180, b.getWest())
         const east = Math.min(180, b.getEast())
         params.bbox = `${west.toFixed(3)},${b.getSouth().toFixed(3)},${east.toFixed(3)},${b.getNorth().toFixed(3)}`
-        params.limit = 25000
       }
+
+      const collected: WorldcamFeature[] = []
+      let offset = 0
       try {
-        const data = await api.worldcams(params)
-        setGeoData(featureToGeoJSON(data.features))
-        setTotal(data.total)
+        setLoadingProgress({ loaded: 0, total: 0 })
+        for (let page = 0; page < 8; page += 1) {
+          const data = await api.worldcams({ ...params, limit: PAGE_SIZE, offset })
+          if (seq !== fetchSeq.current) return
+          collected.push(...data.features)
+          offset += data.features.length
+          setGeoData(featureToGeoJSON([...collected]))
+          setTotal(data.total)
+          setLoadingProgress({ loaded: collected.length, total: data.total })
+          if (data.features.length === 0 || offset >= data.total) break
+        }
       } catch {
         /* transient network error — keep the previous layer */
+      } finally {
+        if (seq === fetchSeq.current) setLoadingProgress(null)
       }
     },
     [liveOnly, search],
@@ -431,7 +446,20 @@ export function WorldCamsPage() {
 
       {/* Catalog counter */}
       <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2 text-[10px] text-slate-400">
-        <span className="font-semibold text-sky-300">{total.toLocaleString()}</span> cams on globe
+        {total === 0 ? (
+          <span>Loading cams…</span>
+        ) : (
+          <>
+            <span className="font-semibold text-sky-300">
+              {geoData.features.length.toLocaleString()}
+            </span>
+            {geoData.features.length < total ? (
+              <> of {total.toLocaleString()} cams loaded{loadingProgress ? '…' : ''}</>
+            ) : (
+              <> cams on globe</>
+            )}
+          </>
+        )}
         {stats && (
           <span className="ml-2 text-slate-500">
             · catalog {stats.catalog_total.toLocaleString()} · tracked {stats.tracked_total}
@@ -487,6 +515,17 @@ function CamPanel({
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // List features are slimmed for the 60k-point globe; pull the detail
+  // (thumbnail + player URL) for the panel when it opens.
+  const { data: detail } = useQuery({
+    queryKey: ['worldcam-detail', p.id],
+    queryFn: () => api.worldcam(p.id),
+    staleTime: 5 * 60_000,
+  })
+  const d = detail?.properties
+  const thumbnail = d?.t ?? p.t ?? null
+  const playerUrl = d?.p ?? p.p ?? null
+
   const track = useMutation({
     mutationFn: () => api.trackWorldcam(p.id),
     onMutate: () => {
@@ -506,8 +545,8 @@ function CamPanel({
   const tracked = p.tr === 1
   return (
     <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
-      {p.t ? (
-        <img src={p.t} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
+      {thumbnail ? (
+        <img src={thumbnail} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
       ) : (
         <div className="flex h-40 items-center justify-center bg-slate-900 text-xs text-slate-600">
           no preview
@@ -551,9 +590,9 @@ function CamPanel({
               {tracking ? 'Tracking…' : 'Track this'}
             </button>
           )}
-          {p.p && (
+          {playerUrl && (
             <a
-              href={p.p}
+              href={playerUrl}
               target="_blank"
               rel="noreferrer"
               className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"

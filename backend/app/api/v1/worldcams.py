@@ -40,20 +40,28 @@ WORLD_TRACK_DEFAULTS: dict[str, Any] = {
 }
 
 
-def _feature(cam: Worldcam) -> dict[str, Any]:
+def _feature(cam: Worldcam, *, detailed: bool = True) -> dict[str, Any]:
+    """GeoJSON feature for one cam.
+
+    The list endpoint serves 60k+ features, so it uses ``detailed=False`` —
+    thumbnail/player URLs are dropped there (the single-cam detail endpoint
+    always includes them, and the UI fetches it when a panel opens).
+    """
+    properties: dict[str, Any] = {
+        "id": cam.webcam_id,
+        "n": cam.title,
+        "c": ", ".join(x for x in [cam.city, cam.country] if x),
+        "s": cam.status,
+        "v": cam.view_count,
+        "tr": 1 if cam.tracked else 0,
+    }
+    if detailed:
+        properties["t"] = cam.thumbnail_url
+        properties["p"] = cam.player_url
     return {
         "type": "Feature",
         "id": cam.webcam_id,
-        "properties": {
-            "id": cam.webcam_id,
-            "n": cam.title,
-            "c": ", ".join(x for x in [cam.city, cam.country] if x),
-            "s": cam.status,
-            "v": cam.view_count,
-            "t": cam.thumbnail_url,
-            "p": cam.player_url,
-            "tr": 1 if cam.tracked else 0,
-        },
+        "properties": properties,
         "geometry": {"type": "Point", "coordinates": [cam.lon, cam.lat]},
     }
 
@@ -100,7 +108,7 @@ async def list_worldcams(
     return {
         "total": total,
         "type": "FeatureCollection",
-        "features": [_feature(cam) for cam in rows],
+        "features": [_feature(cam, detailed=False) for cam in rows],
     }
 
 
@@ -163,7 +171,7 @@ async def get_worldcam(webcam_id: int, session: SessionDep) -> dict[str, Any]:
     cam = await session.get(Worldcam, webcam_id)
     if cam is None:
         raise HTTPException(status_code=404, detail="Webcam not found in catalog")
-    feature = _feature(cam)
+    feature = _feature(cam, detailed=True)
     feature["properties"]["player_url"] = cam.player_url
     feature["properties"]["camera_id"] = str(cam.camera_id) if cam.camera_id else None
     return feature

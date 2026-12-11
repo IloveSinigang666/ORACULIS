@@ -18,7 +18,7 @@ Legend:
 | 5 | Environmental heatmaps | 4 | ✅ built-in MapLibre heatmap layer (severity-weighted) |
 | 6 | Active camera locations | 2 | 🚧 tracked world cams on map; full catalog globe at /worldcams |
 | 7 | Connected asset visualization | 4 | ⬜ |
-| 8 | Geographic clustering | 4 | ✅ client-side cluster bubbles (World Cams globe) |
+| 8 | Geographic clustering | 4 | ✅ cluster bubbles; full 62.9k-cam catalog paginated onto the globe |
 | 9 | Historical event timeline | 4 | ✅ histogram + brush scrubber + replay on dashboard |
 | 10 | Live system statistics | 1 | ✅ stats API + bar (events 24h, sources, alerts) |
 | 11 | Customizable dashboard widgets | 6 | ⬜ |

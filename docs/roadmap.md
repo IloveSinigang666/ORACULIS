@@ -107,6 +107,11 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
       round-robin), 66,874 cams converge across cycles into `worldcam_catalog`
 - [x] `GET /api/v1/worldcams` — GeoJSON for the clustered globe layer
       (bbox / search / live_only filters), `POST /worldcams/{id}/track`
+- [x] Full-catalog sweep completed: 67,764 cams / 62,936 active, 0 pending
+      cells (budgeted quadtree cycles, 1,200 requests each)
+- [x] Globe loads **every** matching cam in pages of 25k; list payload slimmed
+      (thumbnail/player URLs only on the detail endpoint) + GZip middleware:
+      25k features = 1.35 MB on the wire (~5.8 MB raw)
 - [x] Vision pipeline: HTTP image-poll capture path for world cams (stills
       re-read every `ORACULIS_WORLDCAM_POLL_SECONDS`, detection-only)
 - [x] World Cams page: dark globe, cluster bubbles (66k+ cams), search +
