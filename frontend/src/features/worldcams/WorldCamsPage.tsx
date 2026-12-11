@@ -646,11 +646,8 @@ function CamPanel({
   const p = feature.properties
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // 'still' -> live still refreshed every 60 s (what Windy itself calls live);
-  // 'windy' -> Windy's 24h timelapse embed (a recap loop, labelled as such);
-  // 'oraculis' -> our own vision-pipeline snapshot feed (tracked cams only).
-  const [watching, setWatching] = useState<'off' | 'still' | 'windy' | 'oraculis'>('off')
-  const [tick, setTick] = useState(0)
+  // Theater viewer mode (large overlay): live still / 24h recap / ORACULIS feed.
+  const [viewer, setViewer] = useState<ViewerMode | null>(null)
 
   // List features are slimmed for the 60k-point globe; pull the detail
   // (thumbnail + preview + player URL) for the panel when it opens.
@@ -661,23 +658,8 @@ function CamPanel({
   })
   const d = detail?.properties
   const thumbnail = d?.t ?? p.t ?? null
-  const previewUrl = d?.pr ?? null
   const playerUrl = d?.p ?? p.p ?? null
   const cameraId = d?.camera_id ?? null
-
-  // Refresh timers: live still every 60 s, ORACULIS feed every 30 s.
-  useEffect(() => {
-    if (watching === 'still' && previewUrl) {
-      const timer = setInterval(() => setTick((value) => value + 1), 60_000)
-      return () => clearInterval(timer)
-    }
-    if (watching === 'oraculis' && cameraId) {
-      const timer = setInterval(() => setTick((value) => value + 1), 30_000)
-      return () => clearInterval(timer)
-    }
-  }, [watching, previewUrl, cameraId])
-
-  const cacheBust = (url: string) => (url.includes('?') ? `${url}&t=${tick}` : `${url}?t=${tick}`)
 
   const track = useMutation({
     mutationFn: () => api.trackWorldcam(p.id),
@@ -698,41 +680,7 @@ function CamPanel({
   const tracked = p.tr === 1
   return (
     <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
-      {watching === 'still' && previewUrl ? (
-        <div className="relative">
-          <img
-            src={cacheBust(previewUrl)}
-            alt={p.n}
-            className="aspect-video w-full bg-slate-900 object-cover"
-          />
-          <span className="absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-emerald-400">
-            LIVE STILL · 60s
-          </span>
-        </div>
-      ) : watching === 'windy' && playerUrl ? (
-        <div className="relative">
-          <iframe
-            src={playerUrl}
-            title={p.n}
-            className="aspect-video w-full bg-slate-950"
-            allowFullScreen
-          />
-          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-amber-400">
-            24H TIMELAPSE
-          </span>
-        </div>
-      ) : watching === 'oraculis' && cameraId ? (
-        <div className="relative">
-          <img
-            src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
-            alt={p.n}
-            className="h-40 w-full bg-slate-900 object-cover"
-          />
-          <span className="absolute bottom-1 left-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-violet-300">
-            ORACULIS PIPELINE · 30s
-          </span>
-        </div>
-      ) : thumbnail ? (
+      {thumbnail ? (
         <img src={thumbnail} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
       ) : (
         <div className="flex h-40 items-center justify-center bg-slate-900 text-xs text-slate-600">
@@ -777,44 +725,32 @@ function CamPanel({
               {tracking ? 'Tracking…' : 'Track this'}
             </button>
           )}
-          {previewUrl && (
+          {d?.pr && (
             <button
-              onClick={() => setWatching(watching === 'still' ? 'off' : 'still')}
-              className={`rounded border px-2 py-1.5 text-xs ${
-                watching === 'still'
-                  ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
-                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
-              }`}
+              onClick={() => setViewer('still')}
+              className="rounded bg-emerald-500/20 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/30"
             >
-              {watching === 'still' ? 'Close live' : 'Watch live'}
+              Watch live
             </button>
           )}
           {playerUrl && (
             <button
-              onClick={() => setWatching(watching === 'windy' ? 'off' : 'windy')}
-              className={`rounded border px-2 py-1.5 text-xs ${
-                watching === 'windy'
-                  ? 'border-sky-500/50 bg-sky-500/20 text-sky-200'
-                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
-              }`}
+              onClick={() => setViewer('windy')}
+              className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
             >
               24h recap
             </button>
           )}
           {tracked && cameraId && (
             <button
-              onClick={() => setWatching(watching === 'oraculis' ? 'off' : 'oraculis')}
-              className={`rounded border px-2 py-1.5 text-xs ${
-                watching === 'oraculis'
-                  ? 'border-violet-500/50 bg-violet-500/20 text-violet-200'
-                  : 'border-slate-700 text-slate-300 hover:bg-slate-800'
-              }`}
+              onClick={() => setViewer('oraculis')}
+              className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
             >
-              {watching === 'oraculis' ? 'Hide feed' : 'ORACULIS feed'}
+              ORACULIS feed
             </button>
           )}
         </div>
-        {playerUrl && watching !== 'windy' && (
+        {playerUrl && (
           <a
             href={playerUrl.replace('/day', '')}
             target="_blank"
@@ -830,6 +766,172 @@ function CamPanel({
             the intelligence feed.
           </div>
         )}
+      </div>
+      {viewer && (
+        <CamViewer feature={feature} mode={viewer} onClose={() => setViewer(null)} />
+      )}
+    </div>
+  )
+}
+
+type ViewerMode = 'still' | 'windy' | 'oraculis'
+
+const VIEWER_MODES: { key: ViewerMode; label: string; badge: string; badgeClass: string }[] = [
+  { key: 'still', label: 'Live still', badge: 'LIVE STILL · 60s', badgeClass: 'text-emerald-400' },
+  { key: 'windy', label: '24h recap', badge: '24H TIMELAPSE', badgeClass: 'text-amber-400' },
+  { key: 'oraculis', label: 'ORACULIS feed', badge: 'ORACULIS PIPELINE · 30s', badgeClass: 'text-violet-300' },
+]
+
+/**
+ * Full-size theater viewer: large live media + real browser fullscreen
+ * (button or `F` key; ESC closes when not fullscreen). Timed refresh keeps
+ * the still feeds current.
+ */
+function CamViewer({
+  feature,
+  mode: initialMode,
+  onClose,
+}: {
+  feature: WorldcamFeature
+  mode: ViewerMode
+  onClose: () => void
+}) {
+  const p = feature.properties
+  const [mode, setMode] = useState<ViewerMode>(initialMode)
+  const [tick, setTick] = useState(0)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const stageRef = useRef<HTMLDivElement>(null)
+
+  const { data: detail } = useQuery({
+    queryKey: ['worldcam-detail', p.id],
+    queryFn: () => api.worldcam(p.id),
+    staleTime: 5 * 60_000,
+  })
+  const d = detail?.properties
+  const previewUrl = d?.pr ?? null
+  const playerUrl = d?.p ?? null
+  const cameraId = d?.camera_id ?? null
+
+  const refreshSeconds = mode === 'oraculis' ? 30 : 60
+  useEffect(() => {
+    if (mode === 'windy') return
+    const timer = setInterval(() => setTick((value) => value + 1), refreshSeconds * 1000)
+    return () => clearInterval(timer)
+  }, [mode, refreshSeconds])
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen()
+    } else {
+      void stageRef.current?.requestFullscreen().catch(() => {})
+    }
+  }, [])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
+      if (event.key === 'Escape' && !document.fullscreenElement) onClose()
+      if (event.key.toLowerCase() === 'f') toggleFullscreen()
+    }
+    const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+    }
+  }, [onClose, toggleFullscreen])
+
+  const cacheBust = (url: string) => (url.includes('?') ? `${url}&t=${tick}` : `${url}?t=${tick}`)
+  const active = VIEWER_MODES.find((item) => item.key === mode) ?? VIEWER_MODES[0]
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-5xl overflow-hidden rounded-xl border border-slate-800 bg-[#141414] shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold text-slate-100">{p.n}</div>
+            <div className="truncate text-[10px] text-slate-500">{p.c || 'Unknown location'}</div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={toggleFullscreen}
+              title="Fullscreen (F)"
+              className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800"
+            >
+              {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            </button>
+            <button onClick={onClose} className="text-slate-500 hover:text-slate-300" aria-label="Close">
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div ref={stageRef} className="relative flex h-[70vh] items-center justify-center bg-black">
+          {mode === 'still' && previewUrl ? (
+            <img src={cacheBust(previewUrl)} alt={p.n} className="max-h-full max-w-full object-contain" />
+          ) : mode === 'windy' && playerUrl ? (
+            <iframe
+              src={playerUrl}
+              title={p.n}
+              className="h-full w-full border-0"
+              allowFullScreen
+              allow="fullscreen"
+            />
+          ) : mode === 'oraculis' && cameraId ? (
+            <img
+              src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
+              alt={p.n}
+              className="max-h-full max-w-full object-contain"
+            />
+          ) : (
+            <div className="text-xs text-slate-600">Source unavailable for this mode.</div>
+          )}
+          <span
+            className={`pointer-events-none absolute left-2 top-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold tracking-widest ${active.badgeClass}`}
+          >
+            {active.badge}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 px-4 py-2.5">
+          {VIEWER_MODES.map((item) => {
+            const disabled = item.key === 'oraculis' && !(p.tr === 1 && cameraId)
+            const unavailable =
+              (item.key === 'still' && !previewUrl) || (item.key === 'windy' && !playerUrl)
+            return (
+              <button
+                key={item.key}
+                onClick={() => setMode(item.key)}
+                disabled={disabled || unavailable}
+                className={`rounded border px-2.5 py-1 text-[11px] ${
+                  mode === item.key
+                    ? 'border-slate-500 bg-slate-200/10 text-slate-100'
+                    : 'border-slate-800 text-slate-400 hover:bg-slate-800/60'
+                } disabled:cursor-not-allowed disabled:opacity-40`}
+              >
+                {item.label}
+              </button>
+            )
+          })}
+          <span className="flex-1" />
+          {mode !== 'windy' && (
+            <span className="text-[10px] text-slate-600">auto-refresh {refreshSeconds}s · F = fullscreen</span>
+          )}
+          {playerUrl && (
+            <a
+              href={playerUrl.replace('/day', '')}
+              target="_blank"
+              rel="noreferrer"
+              className="text-[10px] text-slate-600 hover:text-slate-400"
+            >
+              Open on Windy ↗
+            </a>
+          )}
+        </div>
       </div>
     </div>
   )
