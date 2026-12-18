@@ -16,23 +16,20 @@ export function CamerasPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-slate-800 px-6 py-3">
+      <header className="flex items-center justify-between border-b hairline px-6 py-3">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Camera Management</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-slate-100">Camera Management</h1>
           <p className="text-xs text-slate-500">
             Live streams only · continuous MJPEG / WebRTC · motion + YOLO11 detection · privacy masking
           </p>
         </div>
-        <button
-          onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-sky-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-500"
-        >
+        <button onClick={() => setShowForm((v) => !v)} className={showForm ? 'btn' : 'btn-accent'}>
           {showForm ? 'Close' : '+ Add camera'}
         </button>
       </header>
 
       {showForm && (
-        <div className="border-b border-slate-800 p-4">
+        <div className="border-b hairline p-4">
           <CameraForm
             onCreated={() => {
               setShowForm(false)
@@ -91,7 +88,7 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
     setForm((f) => ({ ...f, [key]: value }))
 
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-800 bg-[#1b1b1b] p-4 md:grid-cols-4">
+    <div className="card grid grid-cols-2 gap-3 p-4 md:grid-cols-4">
       <Field label="Name">
         <input
           value={form.name}
@@ -166,7 +163,7 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
             max={30}
             value={form.target_fps ?? 10}
             onChange={(e) => set('target_fps', Number(e.target.value))}
-            className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5"
+            className="input !w-14 !px-1 !py-0.5"
           />
         </label>
       </div>
@@ -188,7 +185,7 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
             create.mutate()
           }}
           disabled={create.isPending}
-          className="rounded-md bg-sky-600 px-4 py-1.5 text-sm text-white hover:bg-sky-500 disabled:opacity-50"
+          className="btn-primary"
         >
           {create.isPending ? 'Creating...' : 'Create camera'}
         </button>

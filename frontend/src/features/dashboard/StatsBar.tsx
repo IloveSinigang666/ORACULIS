@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Activity, BellRing, Clock, RadioTower, Satellite } from 'lucide-react'
 
 import { api } from '../../lib/api'
 
@@ -19,24 +20,35 @@ export function StatsBar() {
   })
 
   const cards = [
-    { label: 'Events (24h)', value: data?.events_24h ?? '—', accent: 'text-sky-400' },
-    { label: 'Events total', value: data?.events_total ?? '—', accent: 'text-slate-200' },
+    { label: 'Events (24h)', value: data?.events_24h ?? '—', accent: 'text-sky-300', Icon: Activity },
+    { label: 'Events total', value: data?.events_total ?? '—', accent: 'text-slate-200', Icon: Satellite },
     {
       label: 'Sources online',
       value: data ? `${data.sources_online}/${data.sources_total}` : '—',
       accent: 'text-emerald-400',
+      Icon: RadioTower,
     },
-    { label: 'Open alerts', value: data?.alerts_open ?? '—', accent: 'text-rose-400' },
-    { label: 'Last event', value: timeAgo(data?.last_event_at ?? null), accent: 'text-slate-300' },
+    { label: 'Open alerts', value: data?.alerts_open ?? '—', accent: 'text-rose-400', Icon: BellRing },
+    { label: 'Last event', value: timeAgo(data?.last_event_at ?? null), accent: 'text-slate-300', Icon: Clock },
   ]
 
   return (
-    <div className="grid grid-cols-2 gap-3 border-b border-slate-800 px-6 py-3 md:grid-cols-5">
-      {cards.map((card) => (
-        <div key={card.label} className="rounded-lg border border-slate-800 bg-[#1b1b1b] px-4 py-2">
-          <div className="text-[10px] uppercase tracking-widest text-slate-500">{card.label}</div>
-          <div className={`mt-0.5 text-xl font-semibold ${isError ? 'text-slate-600' : card.accent}`}>
-            {card.value}
+    <div className="grid grid-cols-2 gap-3 border-b hairline px-6 py-3 md:grid-cols-5">
+      {cards.map(({ label, value, accent, Icon }) => (
+        <div
+          key={label}
+          className="card group flex items-center gap-3 px-4 py-2.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-white/[0.14]"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] text-slate-500 transition-colors group-hover:text-sky-300">
+            <Icon size={14} />
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-[10px] font-medium uppercase tracking-widest text-slate-500">
+              {label}
+            </div>
+            <div className={`mt-0.5 truncate text-xl font-semibold tabular-nums ${isError ? 'text-slate-600' : accent}`}>
+              {value}
+            </div>
           </div>
         </div>
       ))}

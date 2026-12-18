@@ -165,6 +165,31 @@ Build order for the full 166-feature platform (see [FEATURES.md](FEATURES.md) fo
 - [x] 10 tests; E2E: catalog >15k cams synced, tracked Windy cam online with
       live snapshot through the real pipeline
 
+### Phase 8 — modern ops-center UI + true low-latency world cams
+
+- [x] Design system: Inter typography, one cyan accent over the greyscale
+      surfaces, glass `.card`/`.btn`/`.chip`/`.input` utilities, ambient page
+      background, motion keyframes (`prefers-reduced-motion` respected),
+      dark-glass MapLibre chrome (popups, controls, attribution)
+- [x] Map & globe: shared basemap module (CARTO Dark Matter / Positron /
+      desaturated Esri satellite), globe atmosphere via `setSky` (deep-space +
+      cyan horizon glow), glow halo markers with zoom interpolation, animated
+      pulse rings for critical events, retuned heatmap ramp, glass toolbar +
+      severity legend with live counts, scale control
+- [x] Low-latency video ladder: MediaMTX on-demand pull paths for public cams
+      (`hlss://` sources, `sourceOnDemand`, `wc-*` LRU-bounded), H.264 codec
+      guard with TTL cache, `GET /publiccams/{cid}/stream` ladder resolution —
+      playback steps WHEP (<1s) → MediaMTX LL-HLS → direct agency HLS → still,
+      with measured-latency badge, "jump to live" catch-up, stall watchdogs
+- [x] Multi-cam watch wall: glass dock on the World Cams page (1×1 / 2×2 / 3×2
+      low-latency tiles, theater expansion, `tracked_only` catalog filter)
+- [x] Event ↔ cam correlation: `GET /worldcams/nearest` (bbox pre-filter +
+      Python haversine ranking), "See it live" from map popups and feed rows
+      → nearest-live-cams panel → low-latency theater
+- [x] Shell + pages restyled onto the design system (sidebar nav icons +
+      accent pill + breathing live dot, route transitions, glass stat cards,
+      gradient timeline histogram, alerts/cameras/sources panels)
+
 ## Deferred upgrades (adopt only when needed)
 
 - **Redis / NATS** — when the asyncio event bus outgrows one process

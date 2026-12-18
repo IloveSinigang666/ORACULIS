@@ -21,8 +21,8 @@ const SEVERITY_LABEL: Record<string, string> = {
 
 function Panel({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#1b1b1b]">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+    <div className="card overflow-hidden">
+      <div className="flex items-center justify-between border-b hairline px-4 py-2.5">
         <h2 className="text-sm font-semibold text-slate-200">{title}</h2>
         {actions}
       </div>
@@ -31,7 +31,7 @@ function Panel({ title, actions, children }: { title: string; actions?: React.Re
   )
 }
 
-const inputCls = 'rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200'
+const inputCls = 'input !w-auto !px-2 !py-1 !text-xs'
 
 export function AlertsPage() {
   const queryClient = useQueryClient()
@@ -101,9 +101,9 @@ export function AlertsPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-slate-800 px-6 py-3">
+      <header className="flex items-center justify-between border-b hairline px-6 py-3">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Alerts</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-slate-100">Alerts</h1>
           <p className="text-xs text-slate-500">
             Alert inbox (#110) · desktop notifications (#111) · ntfy + webhook delivery (#111, #112)
           </p>
@@ -123,11 +123,7 @@ export function AlertsPage() {
                     : 'Desktop notifications disabled',
               )
             }}
-            className={`rounded-md px-3 py-1.5 text-xs ${
-              notifyOn
-                ? 'bg-slate-200 text-slate-900 hover:bg-white'
-                : 'border border-slate-700 text-slate-300 hover:border-slate-500'
-            } disabled:opacity-40`}
+            className={notifyOn ? 'btn-primary' : 'btn'}
           >
             {notifyOn ? 'Desktop alerts: ON' : 'Enable desktop alerts'}
           </button>
@@ -142,9 +138,9 @@ export function AlertsPage() {
             { label: 'Channels', value: `${stats?.enabled ?? 0}/${stats?.channels ?? 0}` },
             { label: 'Deliveries', value: `${stats?.sent ?? 0} sent · ${stats?.failed ?? 0} failed` },
           ].map((card) => (
-            <div key={card.label} className="rounded-lg border border-slate-800 bg-[#1b1b1b] px-4 py-3">
-              <div className="text-[10px] uppercase tracking-widest text-slate-500">{card.label}</div>
-              <div className="mt-1 text-xl font-semibold text-slate-100">{card.value}</div>
+            <div key={card.label} className="card px-4 py-3 transition-all duration-150 hover:-translate-y-0.5 hover:border-white/[0.14]">
+              <div className="text-[10px] font-medium uppercase tracking-widest text-slate-500">{card.label}</div>
+              <div className="mt-1 text-xl font-semibold tabular-nums text-slate-100">{card.value}</div>
             </div>
           ))}
         </div>
@@ -157,16 +153,16 @@ export function AlertsPage() {
             )}
             <ul className="space-y-2">
               {openAlerts.map((alert: AlertInfo) => (
-                <li key={alert.id} className="rounded-lg border border-slate-800 bg-slate-900/50 px-3 py-2 text-xs">
+                <li key={alert.id} className="animate-fade-slide-in rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-xs">
                   <div className="flex items-center gap-2">
-                    <span className="rounded bg-slate-200/10 px-1.5 py-0.5 text-[10px] uppercase tracking-widest text-slate-300">
+                    <span className="chip bg-slate-200/10 text-slate-300">
                       {SEVERITY_LABEL[alert.severity] ?? alert.severity}
                     </span>
                     <span className="text-[10px] text-slate-500">{new Date(alert.created_at).toLocaleString()}</span>
                     <span className="flex-1" />
                     <button
                       onClick={() => acknowledge.mutate(alert.id)}
-                      className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+                      className="btn !rounded-md !px-2 !py-0.5 !text-[10px]"
                     >
                       acknowledge
                     </button>
@@ -233,7 +229,7 @@ export function AlertsPage() {
               <button
                 onClick={() => createChannel.mutate()}
                 disabled={createChannel.isPending || !form.name || !form.target}
-                className="rounded-md bg-slate-200 px-3 py-1 text-xs font-medium text-slate-900 hover:bg-white disabled:opacity-40"
+                className="btn-primary !py-1"
               >
                 Add
               </button>
@@ -261,19 +257,19 @@ export function AlertsPage() {
                   <span className="text-[10px] text-slate-500">≥ {SEVERITY_LABEL[SEVERITIES[channel.min_severity]]}</span>
                   <button
                     onClick={() => testChannel.mutate(channel.id)}
-                    className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+                    className="btn !rounded-md !px-2 !py-0.5 !text-[10px]"
                   >
                     test
                   </button>
                   <button
                     onClick={() => toggleChannel.mutate(channel)}
-                    className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+                    className="btn !rounded-md !px-2 !py-0.5 !text-[10px]"
                   >
                     {channel.enabled ? 'disable' : 'enable'}
                   </button>
                   <button
                     onClick={() => removeChannel.mutate(channel.id)}
-                    className="rounded bg-red-900/40 px-2 py-0.5 text-[10px] text-red-300 hover:bg-red-900/60"
+                    className="btn !rounded-md !border-red-500/30 !bg-red-500/10 !px-2 !py-0.5 !text-[10px] !text-red-300 hover:!border-red-500/50 hover:!bg-red-500/20"
                   >
                     delete
                   </button>
@@ -293,9 +289,9 @@ export function AlertsPage() {
                 <th className="pb-2">Detail</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody className="divide-y divide-white/[0.05]">
               {deliveries?.map((delivery) => (
-                <tr key={delivery.id}>
+                <tr key={delivery.id} className="transition-colors hover:bg-white/[0.02]">
                   <td className="py-1.5 pr-3 text-slate-500">
                     {new Date(delivery.created_at).toLocaleTimeString()}
                   </td>

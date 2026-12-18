@@ -10,6 +10,7 @@ Details/tracking live under /publiccams/*; features carry `src` + `cid` so the
 frontend routes to the right detail endpoint.
 """
 
+import math
 import re
 from typing import Any
 
@@ -130,12 +131,15 @@ async def list_worldcams(
     bbox: str | None = Query(None, description="minLon,minLat,maxLon,maxLat"),
     search: str | None = Query(None, max_length=120),
     live_only: bool = True,
+    tracked_only: bool = False,
     sources: str | None = Query(None, description="comma-separated src filter, e.g. caltrans,cars511"),
     limit: int = Query(8000, ge=1, le=30000),
     offset: int = Query(0, ge=0),
 ) -> Response:
     """Live catalog points for the globe cluster layer (popularity order)."""
     conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only, sources=sources)
+    if tracked_only:
+        conditions.append(camera_catalog.c.tracked == 1)
     etag = await _catalog_etag(session, conditions, request)
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"})
@@ -238,6 +242,49 @@ async def worldcam_clusters(
         {"total": total, "type": "FeatureCollection", "features": features},
         etag=etag,
     )
+
+
+@router.get("/nearest")
+async def nearest_worldcams(
+    session: SessionDep,
+    lat: float = Query(..., ge=-90, le=90),
+    lon: float = Query(..., ge=-180, le=180),
+    limit: int = Query(6, ge=1, le=24),
+    radius_km: float = Query(400, gt=0, le=2000),
+) -> Response:
+    """Live cams nearest to a point (event↔cam correlation).
+
+    SQL has no haversine; a bbox pre-filter bounds the candidate set and the
+    final ranking happens in Python — cheap at every realistic scale.
+    """
+    dlat = radius_km / 111.32
+    dlon = radius_km / (111.32 * max(0.05, math.cos(math.radians(lat))))
+    bbox = f"{lon - dlon:.3f},{lat - dlat:.3f},{lon + dlon:.3f},{lat + dlat:.3f}"
+    conditions, _ = _catalog_filters(bbox=bbox, search=None, live_only=True)
+
+    rows = (
+        await session.execute(
+            select(camera_catalog)
+            .where(*conditions)
+            .order_by(camera_catalog.c.views.desc())
+            .limit(400)
+        )
+    ).all()
+
+    def _dist(row: CameraCatalogRow) -> float:
+        phi1, phi2 = math.radians(lat), math.radians(row.lat)
+        dphi = phi2 - phi1
+        dlmb = math.radians(row.lon - lon)
+        a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlmb / 2) ** 2
+        return 2 * 6_371.0 * math.asin(min(1.0, math.sqrt(a)))
+
+    ranked = sorted(rows, key=_dist)[:limit]
+    features = []
+    for row in ranked:
+        feature = _view_feature(row)
+        feature["properties"]["dist_km"] = round(_dist(row), 1)
+        features.append(feature)
+    return _json_response({"total": len(features), "type": "FeatureCollection", "features": features})
 
 
 @router.get("/stats")

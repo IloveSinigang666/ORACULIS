@@ -10,10 +10,10 @@ import {
 import { apiUrl } from '../../lib/apiUrl'
 
 const STATUS_STYLES: Record<string, string> = {
-  online: 'bg-emerald-500/10 text-emerald-400',
-  offline: 'bg-orange-500/10 text-orange-400',
-  error: 'bg-red-500/10 text-red-400',
-  stopped: 'bg-slate-500/10 text-slate-400',
+  online: 'bg-emerald-500/15 text-emerald-300',
+  offline: 'bg-orange-500/15 text-orange-300',
+  error: 'bg-red-500/15 text-red-300',
+  stopped: 'bg-white/[0.07] text-slate-400',
 }
 
 /** Continuous MJPEG live stream with automatic reconnect when it drops. */
@@ -143,7 +143,7 @@ export function CameraCard({ camera }: Props) {
     update.mutate({ privacy_masks: masks.filter((_, i) => i !== index) })
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-800 bg-[#1b1b1b]">
+    <div className="card flex flex-col overflow-hidden transition-all duration-150 hover:border-white/[0.14]">
       {/* Live stream */}
       <div className="relative aspect-video bg-black">
         {camera.running ? (
@@ -159,27 +159,27 @@ export function CameraCard({ camera }: Props) {
         )}
         <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1.5">
           <span
-            className={`rounded px-2 py-0.5 text-[10px] font-bold tracking-widest ${
+            className={`chip font-bold tracking-widest backdrop-blur ${
               STATUS_STYLES[camera.status] ?? STATUS_STYLES.stopped
             }`}
           >
             {camera.status.toUpperCase()}
           </span>
-          <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] uppercase tracking-wider text-slate-300">
+          <span className="chip bg-black/60 uppercase tracking-wider text-slate-300 backdrop-blur">
             {camera.camera_type}
           </span>
           {stats && (
-            <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] text-slate-300">
+            <span className="chip bg-black/60 text-slate-300 backdrop-blur">
               {stats.measured_fps} fps · {stats.width}x{stats.height}
             </span>
           )}
           {stats?.obstruction && (
-            <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+            <span className="chip bg-amber-500/25 font-bold text-amber-300 backdrop-blur">
               OBSTRUCTED ({String(stats.obstruction)})
             </span>
           )}
           {masks.length > 0 && (
-            <span className="rounded bg-black/60 px-2 py-0.5 text-[10px] text-amber-300">
+            <span className="chip bg-black/60 text-amber-300 backdrop-blur">
               {masks.length} mask{masks.length > 1 ? 's' : ''}
             </span>
           )}
@@ -187,7 +187,7 @@ export function CameraCard({ camera }: Props) {
         {playing === 'webrtc' && webrtcUrl && (
           <button
             onClick={() => setPlaying('mjpeg')}
-            className="absolute right-2 top-2 rounded bg-black/70 px-2 py-0.5 text-[10px] text-sky-300"
+            className="absolute right-2 top-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] text-sky-300 backdrop-blur"
           >
             switch to MJPEG
           </button>
@@ -205,38 +205,35 @@ export function CameraCard({ camera }: Props) {
           </div>
           <div className="flex shrink-0 items-center gap-1 text-[11px]">
             {camera.motion_enabled && (
-              <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-300">motion</span>
+              <span className="chip bg-sky-400/10 text-sky-300">motion</span>
             )}
             {camera.detect_enabled && (
-              <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-emerald-300">YOLO</span>
+              <span className="chip bg-emerald-500/10 text-emerald-300">YOLO</span>
             )}
             {camera.record_enabled && (
-              <span className="rounded bg-rose-500/10 px-1.5 py-0.5 text-rose-300">REC</span>
+              <span className="chip bg-rose-500/10 text-rose-300">REC</span>
             )}
             {camera.enhance_enabled && (
-              <span className="rounded bg-indigo-500/10 px-1.5 py-0.5 text-indigo-300">enh</span>
+              <span className="chip bg-white/10 text-slate-300">enh</span>
             )}
           </div>
         </div>
 
         {camera.last_error && (
-          <div className="rounded bg-red-500/5 px-2 py-1 text-[11px] text-red-300">
+          <div className="rounded-lg border border-red-500/20 bg-red-500/5 px-2 py-1 text-[11px] text-red-300">
             {camera.last_error}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
           {camera.enabled ? (
-            <button
-              onClick={() => stop.mutate()}
-              className="rounded-md bg-slate-800 px-3 py-1 text-xs text-slate-300 hover:bg-slate-700"
-            >
+            <button onClick={() => stop.mutate()} className="btn">
               Stop
             </button>
           ) : (
             <button
               onClick={() => start.mutate()}
-              className="rounded-md bg-emerald-600/80 px-3 py-1 text-xs text-white hover:bg-emerald-600"
+              className="btn !border-emerald-500/30 !bg-emerald-500/15 !text-emerald-300 hover:!border-emerald-500/50 hover:!bg-emerald-500/25"
             >
               Start
             </button>
@@ -245,39 +242,27 @@ export function CameraCard({ camera }: Props) {
             <button
               onClick={() => recordNow.mutate()}
               disabled={recordNow.isPending}
-              className="rounded-md bg-rose-700/70 px-3 py-1 text-xs text-rose-100 hover:bg-rose-700"
+              className="btn !border-rose-500/30 !bg-rose-500/15 !text-rose-200 hover:!border-rose-500/50 hover:!bg-rose-500/25"
             >
               Record now
             </button>
           )}
           <button
             onClick={() => update.mutate({ record_enabled: !camera.record_enabled })}
-            className={`rounded-md px-3 py-1 text-xs ${
-              camera.record_enabled
-                ? 'bg-rose-500/20 text-rose-300'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
+            className={`btn ${camera.record_enabled ? '!border-rose-500/30 !bg-rose-500/15 !text-rose-300' : ''}`}
           >
             REC {camera.record_enabled ? 'on' : 'off'}
           </button>
           <button
             onClick={() => update.mutate({ enhance_enabled: !camera.enhance_enabled })}
-            className={`rounded-md px-3 py-1 text-xs ${
-              camera.enhance_enabled
-                ? 'bg-indigo-500/20 text-indigo-300'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
+            className={`btn ${camera.enhance_enabled ? '!border-sky-400/30 !bg-sky-400/15 !text-sky-300' : ''}`}
           >
             Enhance {camera.enhance_enabled ? 'on' : 'off'}
           </button>
           {webrtcUrl && (
             <button
               onClick={() => setPlaying(playing === 'webrtc' ? 'mjpeg' : 'webrtc')}
-              className={`rounded-md px-3 py-1 text-xs ${
-                playing === 'webrtc'
-                  ? 'bg-sky-500/20 text-sky-300'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
+              className={`btn ${playing === 'webrtc' ? 'btn-accent' : ''}`}
             >
               WebRTC
             </button>
@@ -287,7 +272,7 @@ export function CameraCard({ camera }: Props) {
               setShowRecordings((v) => !v)
               setShowMasks(false)
             }}
-            className="rounded-md bg-slate-800 px-3 py-1 text-xs text-slate-300 hover:bg-slate-700"
+            className="btn"
           >
             Recordings
           </button>
@@ -296,7 +281,7 @@ export function CameraCard({ camera }: Props) {
               setShowMasks((v) => !v)
               setShowRecordings(false)
             }}
-            className="rounded-md bg-slate-800 px-3 py-1 text-xs text-slate-300 hover:bg-slate-700"
+            className="btn"
           >
             Masks
           </button>
@@ -304,7 +289,7 @@ export function CameraCard({ camera }: Props) {
             onClick={() => {
               if (confirm(`Delete camera "${camera.name}"?`)) remove.mutate()
             }}
-            className="ml-auto rounded-md bg-red-900/40 px-3 py-1 text-xs text-red-300 hover:bg-red-900/70"
+            className="btn ml-auto !border-red-500/30 !bg-red-500/10 !text-red-300 hover:!border-red-500/50 hover:!bg-red-500/20"
           >
             Delete
           </button>
@@ -312,17 +297,17 @@ export function CameraCard({ camera }: Props) {
 
         {/* Recordings (#36, #41) */}
         {showRecordings && (
-          <div className="space-y-2 rounded-lg border border-slate-800 p-2">
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">
+          <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2">
+            <div className="text-[10px] font-medium uppercase tracking-widest text-slate-500">
               Event-triggered recordings
             </div>
             {recordings && recordings.length === 0 && (
               <div className="text-xs text-slate-600">No clips yet — enable REC to auto-record.</div>
             )}
             {recordings?.slice(0, 5).map((recording) => (
-              <div key={recording.id} className="space-y-1 rounded border border-slate-800 p-2">
+              <div key={recording.id} className="space-y-1 rounded-lg border border-white/[0.07] p-2">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+                  <span className="chip bg-white/[0.06] text-slate-300">
                     {recording.trigger}
                   </span>
                   <span className="text-slate-500">
@@ -331,7 +316,7 @@ export function CameraCard({ camera }: Props) {
                 </div>
                 <video
                   controls
-                  className="w-full rounded"
+                  className="w-full rounded-lg"
                   src={api.recordingUrl(camera.id, recording.id)}
                 />
               </div>
@@ -341,8 +326,8 @@ export function CameraCard({ camera }: Props) {
 
         {/* Privacy mask editor (feature #40) */}
         {showMasks && (
-          <div className="space-y-2 rounded-lg border border-slate-800 p-2">
-            <div className="text-[10px] uppercase tracking-widest text-slate-500">
+          <div className="space-y-2 rounded-xl border border-white/[0.07] bg-white/[0.02] p-2">
+            <div className="text-[10px] font-medium uppercase tracking-widest text-slate-500">
               Masked regions (normalized 0-1)
             </div>
             {masks.map((mask, index) => (
@@ -352,7 +337,7 @@ export function CameraCard({ camera }: Props) {
                 </span>
                 <button
                   onClick={() => removeMask(index)}
-                  className="rounded bg-red-900/40 px-2 py-0.5 text-[10px] text-red-300"
+                  className="btn !rounded-md !border-red-500/30 !bg-red-500/10 !px-2 !py-0.5 !text-[10px] !text-red-300"
                 >
                   remove
                 </button>
@@ -369,14 +354,11 @@ export function CameraCard({ camera }: Props) {
                     step={0.05}
                     value={maskDraft[field]}
                     onChange={(e) => setMaskDraft({ ...maskDraft, [field]: Number(e.target.value) })}
-                    className="w-14 rounded border border-slate-700 bg-slate-900 px-1 py-0.5 text-xs text-slate-300"
+                    className="input !w-14 !px-1 !py-0.5 !text-xs"
                   />
                 </label>
               ))}
-              <button
-                onClick={addMask}
-                className="rounded bg-sky-600/80 px-2 py-1 text-[10px] text-white hover:bg-sky-600"
-              >
+              <button onClick={addMask} className="btn-accent !px-2 !py-1 !text-[10px]">
                 add
               </button>
             </div>

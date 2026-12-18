@@ -179,12 +179,12 @@ export function TimelineBar() {
       : `${fmtTime(rangeStartMs)} – ${fmtTime(rangeEndMs)}`
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-[#1b1b1b] px-4 py-2.5">
+    <div className="card px-4 py-2.5">
       <div className="mb-1.5 flex items-center gap-3">
         <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">
           Timeline
         </span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center rounded-lg bg-white/[0.05] p-0.5">
           {RANGES.map((r) => (
             <button
               key={r.key}
@@ -192,9 +192,9 @@ export function TimelineBar() {
                 setRangeKey(r.key)
                 setPlaying(false)
               }}
-              className={`rounded px-1.5 py-0.5 text-[10px] ${
+              className={`rounded-[6px] px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
                 rangeKey === r.key
-                  ? 'bg-slate-200 text-slate-900'
+                  ? 'bg-sky-400/20 text-sky-300'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
@@ -203,29 +203,24 @@ export function TimelineBar() {
           ))}
         </div>
 
-        <span className="text-[10px] text-slate-500">
+        <span className="text-[10px] tabular-nums text-slate-500">
           {loading ? 'loading…' : `${inRange.length} events · ${rangeLabel}`}
         </span>
 
         <div className="ml-auto flex items-center gap-2">
           {window_ && (
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[10px] tabular-nums text-slate-400">
               {fmtTime(window_.start)} → {fmtTime(window_.end)}
             </span>
           )}
           <button
             onClick={() => setPlaying((v) => !v)}
-            className={`rounded px-2 py-0.5 text-[10px] ${
-              playing ? 'bg-slate-200 text-slate-900' : 'border border-slate-700 text-slate-300 hover:bg-slate-800'
-            }`}
+            className={playing ? 'btn-primary !py-1' : 'btn !py-1'}
           >
             {playing ? '❚❚ Pause' : '▶ Replay'}
           </button>
           {window_ && !playing && (
-            <button
-              onClick={clearBrush}
-              className="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-slate-400 hover:bg-slate-800"
-            >
+            <button onClick={clearBrush} className="btn !py-1">
               Live
             </button>
           )}
@@ -244,12 +239,18 @@ export function TimelineBar() {
         <div className="flex h-full items-end gap-px">
           {buckets.map((b, i) => {
             const height = (b.count / maxCount) * 100
-            return <div key={i} className="flex-1 bg-slate-700/50" style={{ height: `${Math.max(height, b.count > 0 ? 6 : 1.5)}%` }} />
+            return (
+              <div
+                key={i}
+                className="flex-1 rounded-t-[2px] bg-gradient-to-t from-slate-600/60 to-slate-400/50 transition-colors hover:to-sky-300/70"
+                style={{ height: `${Math.max(height, b.count > 0 ? 6 : 1.5)}%` }}
+              />
+            )
           })}
         </div>
         {window_ && (
           <div
-            className="pointer-events-none absolute inset-y-0 border-x border-slate-200/80 bg-slate-200/10"
+            className="pointer-events-none absolute inset-y-0 border-x border-sky-400/70 bg-sky-400/10 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
             style={{
               left: `${((window_.start - rangeStartMs) / (rangeEndMs - rangeStartMs)) * 100}%`,
               width: `${((window_.end - window_.start) / (rangeEndMs - rangeStartMs)) * 100}%`,

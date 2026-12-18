@@ -16,8 +16,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+import time
+from collections import OrderedDict
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
@@ -138,6 +142,119 @@ async def get_public_camera(canonical: str, session: SessionDep) -> dict[str, An
     if cam is None:
         raise HTTPException(status_code=404, detail="Camera not found in catalog")
     return {"type": "Feature", "properties": _detail_properties(cam)}
+
+
+# --- Low-latency stream resolution -----------------------------------------
+#
+# The viewer calls GET /{canonical}/stream once and receives a playback ladder:
+#   mode "webrtc" -> WHEP (sub-second, MediaMTX on-demand pull of the agency HLS)
+#   mode "hls"    -> direct agency HLS (or MediaMTX LL-HLS when bridged)
+#   mode "still"  -> snapshot-only camera
+#
+# MediaMTX paths are registered lazily here and only pull while a reader is
+# connected (sourceOnDemand + closeAfter), so idle cams cost nothing.
+
+_CODEC_CACHE: OrderedDict[str, tuple[bool, float]] = OrderedDict()
+_CODEC_TTL_S = 3600.0
+_CODECS_RE = re.compile(r'CODECS="([^"]+)"')
+_MASTER_RE = re.compile(r'#EXT-X-STREAM-INF:.*\n(.+)')
+
+# Bounded LRU of viewer-only MediaMTX paths; the oldest entry is dropped when
+# the cap is hit so the MediaMTX config cannot grow without limit.
+_WC_PATH_LRU: OrderedDict[str, float] = OrderedDict()
+_WC_PATH_CAP = 64
+
+
+async def _h264_playable(stream_url: str) -> bool:
+    """Cheap codec guard: WebRTC (WHEP) only carries H.264 video tracks.
+
+    Parses the HLS playlist (master -> first variant, max two hops) for a
+    CODECS attribute. No attribute / unreachable stream -> assume playable;
+    the frontend ladder steps down on real failures anyway.
+    """
+    cached = _CODEC_CACHE.get(stream_url)
+    now = time.monotonic()
+    if cached and now - cached[1] < _CODEC_TTL_S:
+        _CODEC_CACHE.move_to_end(stream_url)
+        return cached[0]
+
+    ok = True
+    try:
+        async with httpx.AsyncClient(timeout=6.0, follow_redirects=True) as client:
+            url = stream_url
+            for _ in range(2):
+                response = await client.get(url)
+                if response.status_code != 200:
+                    break
+                text = response.text
+                match = _CODECS_RE.search(text)
+                if match:
+                    codecs = match.group(1).lower()
+                    # H.265/AV1 cannot ride WebRTC WHEP in MediaMTX.
+                    ok = not any(c.startswith(("hvc1", "hev1", "av01")) for c in codecs.split(","))
+                    break
+                if "#EXT-X-STREAM-INF" not in text:
+                    break  # media playlist without CODECS — assume playable
+                next_line = _MASTER_RE.search(text)
+                if not next_line:
+                    break
+                url = next_line.group(1).strip()
+    except Exception:  # noqa: BLE001 — network trouble must never 500 the viewer
+        logger.debug("codec probe failed for %s; assuming playable", stream_url, exc_info=True)
+
+    _CODEC_CACHE[stream_url] = (ok, now)
+    _CODEC_CACHE.move_to_end(stream_url)
+    while len(_CODEC_CACHE) > 512:
+        _CODEC_CACHE.popitem(last=False)
+    return ok
+
+
+async def _prune_wc_paths() -> None:
+    while len(_WC_PATH_LRU) > _WC_PATH_CAP:
+        oldest, _ = _WC_PATH_LRU.popitem(last=False)
+        await mediamtx.delete_public_path(oldest)
+
+
+@router.get("/{canonical}/stream")
+async def get_stream(canonical: str, session: SessionDep) -> dict[str, Any]:
+    cam = (
+        await session.execute(select(PublicCamera).where(PublicCamera.canonical_id == canonical))
+    ).scalar_one_or_none()
+    if cam is None:
+        raise HTTPException(status_code=404, detail="Camera not found in catalog")
+
+    base = {
+        "cid": cam.canonical_id,
+        "attribution": cam.attribution,
+        "source_url": cam.stream_url,
+        "still_url": cam.still_url,
+        "whep_url": None,
+        "hls_url": None,
+        "webrtc": False,
+    }
+
+    if cam.media_kind != "hls" or not cam.stream_url:
+        return {**base, "mode": "still"}
+
+    # Bridge through MediaMTX when available: tracked cams reuse their
+    # pipeline path, untracked cams get an on-demand viewer path (wc-*).
+    if mediamtx.enabled():
+        if cam.tracked and cam.camera_id:
+            camera = await session.get(Camera, cam.camera_id)
+            if camera is not None:
+                await mediamtx.register_path(camera)
+                base["whep_url"] = mediamtx.webrtc_url(camera)
+                base["hls_url"] = mediamtx.hls_url(camera)
+        else:
+            if await mediamtx.register_public_path(cam.canonical_id, cam.stream_url):
+                _WC_PATH_LRU[cam.canonical_id] = time.monotonic()
+                base["whep_url"] = mediamtx.public_webrtc_url(cam.canonical_id)
+                base["hls_url"] = mediamtx.public_hls_url(cam.canonical_id)
+                await _prune_wc_paths()
+        base["webrtc"] = bool(base["whep_url"]) and await _h264_playable(cam.stream_url)
+
+    mode = "webrtc" if base["webrtc"] else "hls"
+    return {**base, "mode": mode}
 
 
 @router.post("/{canonical}/track")

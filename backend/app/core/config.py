@@ -68,8 +68,12 @@ class Settings(BaseSettings):
     # --- MediaMTX ---
     # When set (e.g. http://localhost:9997), RTSP cameras are registered as
     # MediaMTX paths for restream/WebRTC/HLS (ADR-004/007). Empty = disabled.
+    # World cams (public HLS) get on-demand pull paths too -> sub-second WebRTC.
     mediamtx_api_url: str = ""
     mediamtx_public_url: str = ""  # e.g. http://localhost:8889 — surfaced to the UI
+    # HLS egress base (MediaMTX :8888). Defaults to mediamtx_public_url with
+    # the WebRTC port swapped for 8888 when it points at 8889.
+    mediamtx_hls_public_url: str = ""
 
     @property
     def opensky_bbox_tuple(self) -> tuple[float, float, float, float]:

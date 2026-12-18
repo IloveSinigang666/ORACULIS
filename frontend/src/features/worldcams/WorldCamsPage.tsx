@@ -1,78 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Hls from 'hls.js'
 import maplibregl from 'maplibre-gl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Search, X } from 'lucide-react'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { api, type WorldcamFeature } from '../../lib/api'
-import { apiUrl } from '../../lib/apiUrl'
-
-const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
-
-// Greyscale basemap family (Esri Canvas) — matches the UI theme: dark grey,
-// not pitch black. Satellite comes desaturated via raster-saturation.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function esriGrayStyle(name: 'dark' | 'light'): any {
-  const variant = name === 'dark' ? 'Dark' : 'Light'
-  return {
-    version: 8,
-    name: `oraculis-worldcams-${variant.toLowerCase()}-gray`,
-    sources: {
-      base: {
-        type: 'raster',
-        tiles: [
-          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
-        ],
-        tileSize: 256,
-        maxzoom: 16,
-        attribution: 'Esri, HERE, Garmin, FAO, NOAA, USGS',
-      },
-      labels: {
-        type: 'raster',
-        tiles: [
-          `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
-        ],
-        tileSize: 256,
-        maxzoom: 16,
-      },
-    },
-    layers: [
-      { id: 'esri-gray-base', type: 'raster', source: 'base' },
-      { id: 'esri-gray-labels', type: 'raster', source: 'labels' },
-    ],
-  }
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const SATELLITE_STYLE: any = {
-  version: 8,
-  name: 'oraculis-worldcams-satellite',
-  sources: {
-    esri: {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
-  },
-  layers: [
-    {
-      id: 'esri-satellite',
-      type: 'raster',
-      source: 'esri',
-      paint: { 'raster-saturation': -1, 'raster-brightness-max': 1.05 },
-    },
-  ],
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BASEMAPS: Record<string, any> = {
-  grey: esriGrayStyle('dark'),
-  light: esriGrayStyle('light'),
-  satellite: SATELLITE_STYLE,
-}
+import { applyAtmosphere, applyGlobe, DEMO_TILES_STYLE, getBasemap, type BasemapName } from '../../lib/basemaps'
+import { LowLatencyPlayer } from '../../components/player/LowLatencyPlayer'
+import { StreamTheater, type TheaterMode } from './StreamTheater'
+import { WatchWall } from './WatchWall'
 
 /** Page size for the catalog scan: the globe loads every matching cam in pages. */
 const PAGE_SIZE = 25000
@@ -231,8 +167,9 @@ export function WorldCamsPage() {
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
   const [liveOnly, setLiveOnly] = useState(true)
-  const [basemap, setBasemap] = useState<'grey' | 'light' | 'satellite'>('grey')
+  const [basemap, setBasemap] = useState<BasemapName>('dark')
   const [sourcesOpen, setSourcesOpen] = useState(false)
+  const [wallOpen, setWallOpen] = useState(false)
   const [selection, setSelection] = useState<WorldcamFeature[]>([])
   const [trackProgress, setTrackProgress] = useState<{ done: number; total: number } | null>(null)
 
@@ -318,7 +255,7 @@ export function WorldCamsPage() {
     if (!containerRef.current || mapRef.current) return
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: BASEMAPS.grey,
+      style: getBasemap('dark'),
       center: [10, 25],
       zoom: 1.6,
       attributionControl: { compact: true },
@@ -333,11 +270,8 @@ export function WorldCamsPage() {
 
     map.on('load', () => {
       readyRef.current = true
-      try {
-        map.setProjection({ type: 'globe' })
-      } catch {
-        /* older MapLibre without globe */
-      }
+      applyGlobe(map)
+      applyAtmosphere(map)
       addGlobeLayers(map)
       addServerClusterLayers(map)
       applyLayerMode(map, serverModeRef.current)
@@ -448,9 +382,11 @@ export function WorldCamsPage() {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !readyRef.current) return
-    map.setStyle(BASEMAPS[basemap])
+    map.setStyle(getBasemap(basemap))
     map.once('styledata', () => {
       readyRef.current = true
+      applyGlobe(map)
+      applyAtmosphere(map)
       if (!map.getSource('worldcams')) {
         addGlobeLayers(map)
         ;(map.getSource('worldcams') as maplibregl.GeoJSONSource | undefined)?.setData(geoData)
@@ -460,11 +396,6 @@ export function WorldCamsPage() {
         ;(map.getSource('worldcams-server') as maplibregl.GeoJSONSource | undefined)?.setData(serverData)
       }
       applyLayerMode(map, serverModeRef.current)
-      try {
-        map.setProjection({ type: 'globe' })
-      } catch {
-        /* older MapLibre without globe */
-      }
     })
   }, [basemap, geoData, serverData])
 
@@ -505,48 +436,60 @@ export function WorldCamsPage() {
   })
 
   return (
-    <div className="relative h-full overflow-hidden rounded-xl border border-slate-800">
+    <div className="relative h-full overflow-hidden rounded-2xl border border-white/[0.07] shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]">
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Toolbar: search + filters + sync */}
-      <div className="absolute left-3 top-3 flex max-w-[calc(100%-5rem)] items-center gap-2 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-2.5 py-2">
-        <input
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          placeholder="Search city or place…"
-          className="w-44 rounded border border-slate-700 bg-[#1b1b1b] px-2 py-1 text-xs text-slate-200 placeholder-slate-500 focus:border-sky-500 focus:outline-none"
-        />
+      {/* Subtle vignette so panels float above the globe */}
+      <div className="pointer-events-none absolute inset-0 rounded-2xl shadow-[inset_0_0_90px_rgba(0,0,0,0.42)]" />
+
+      {/* Toolbar: search + filters + basemap + sources */}
+      <div className="absolute left-3 top-3 flex max-w-[calc(100%-5.5rem)] flex-wrap items-center gap-1.5 rounded-2xl border border-white/[0.08] bg-black/45 px-1.5 py-1 shadow-lg backdrop-blur-xl">
+        <label className="flex items-center gap-1.5 rounded-lg bg-white/[0.05] px-2 py-1">
+          <Search size={12} className="shrink-0 text-slate-500" />
+          <input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search city or place…"
+            className="w-36 bg-transparent text-xs text-slate-200 placeholder-slate-500 focus:outline-none"
+          />
+          {searchInput && (
+            <button onClick={() => setSearchInput('')} className="text-slate-500 hover:text-slate-300" aria-label="Clear search">
+              <X size={11} />
+            </button>
+          )}
+        </label>
         <button
           onClick={() => setLiveOnly((v) => !v)}
-          className={`rounded px-2 py-0.5 text-[10px] ${
-            liveOnly ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+          className={`rounded-lg px-2 py-1 text-[10px] font-medium transition-colors ${
+            liveOnly ? 'bg-sky-400/20 text-sky-300' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
           }`}
         >
           Active only
         </button>
-        <span className="h-4 w-px bg-slate-700" />
-        {(['grey', 'light', 'satellite'] as const).map((name) => (
-          <button
-            key={name}
-            onClick={() => setBasemap(name)}
-            className={`rounded px-2 py-0.5 text-[10px] capitalize ${
-              basemap === name ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            {name}
-          </button>
-        ))}
-        <span className="h-4 w-px bg-slate-700" />
+        <span className="h-4 w-px bg-white/10" />
+        <div className="flex items-center rounded-lg bg-white/[0.05] p-0.5">
+          {(['dark', 'light', 'satellite'] as const).map((name) => (
+            <button
+              key={name}
+              onClick={() => setBasemap(name)}
+              className={`rounded-[6px] px-2 py-0.5 text-[10px] font-medium capitalize transition-colors ${
+                basemap === name ? 'bg-sky-400/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <span className="h-4 w-px bg-white/10" />
         <button
           onClick={() => setSourcesOpen((v) => !v)}
-          className={`rounded px-2 py-0.5 text-[10px] ${
-            sourcesOpen ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+          className={`rounded-lg px-2 py-1 text-[10px] font-medium transition-colors ${
+            sourcesOpen ? 'bg-sky-400/20 text-sky-300' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-200'
           }`}
         >
           Sources
         </button>
-        <span className="h-4 w-px bg-slate-700" />
-        <span className="text-[10px] text-slate-500">shift-click: multi-select</span>
+        <span className="hidden text-[10px] text-slate-600 xl:inline">shift-click: multi-select</span>
       </div>
 
       {/* Public camera source registry */}
@@ -554,7 +497,7 @@ export function WorldCamsPage() {
 
       {/* Selection action bar (camera wall) */}
       {selection.length > 0 && (
-        <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-slate-700 bg-[#1b1b1b]/95 px-3 py-2 shadow-xl">
+        <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-white/[0.1] bg-black/60 px-3 py-2 shadow-xl backdrop-blur-xl">
           <span className="text-xs text-slate-200">
             {trackProgress
               ? `Tracking ${trackProgress.done}/${trackProgress.total}…`
@@ -563,14 +506,14 @@ export function WorldCamsPage() {
           <button
             onClick={() => trackAll.mutate(selection.filter((f) => f.properties.tr !== 1))}
             disabled={trackAll.isPending}
-            className="rounded bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-900 hover:bg-white disabled:opacity-50"
+            className="btn-primary !py-1"
           >
             Track all
           </button>
           <button
             onClick={() => setSelection([])}
             disabled={trackAll.isPending}
-            className="rounded border border-slate-700 px-2 py-1 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+            className="btn !py-1"
           >
             Clear
           </button>
@@ -578,7 +521,7 @@ export function WorldCamsPage() {
       )}
 
       {/* Catalog counter */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg border border-slate-800 bg-[#1b1b1b]/90 px-3 py-2 text-[10px] text-slate-400">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-xl border border-white/[0.08] bg-black/45 px-3 py-2 text-[10px] text-slate-400 backdrop-blur-xl">
         {total === 0 ? (
           <span>Loading cams…</span>
         ) : serverMode ? (
@@ -600,6 +543,9 @@ export function WorldCamsPage() {
         )}
         {search && <span className="ml-2 text-amber-400">filtered: "{search}"</span>}
       </div>
+
+      {/* Multi-cam watch wall */}
+      <WatchWall open={wallOpen} onToggle={() => setWallOpen((v) => !v)} onClose={() => setWallOpen(false)} />
 
       {/* Selected cam panel */}
       {selected && (
@@ -626,21 +572,29 @@ function CamPanel({
   const queryClient = useQueryClient()
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [viewer, setViewer] = useState<ViewerMode | null>(null)
+  const [viewer, setViewer] = useState<TheaterMode | null>(null)
 
   const { data: detail } = useQuery({
     queryKey: ['publiccam-detail', p.cid],
     queryFn: () => api.publiccamDetail(p.cid),
     staleTime: 60_000,
   })
+  const { data: ladder } = useQuery({
+    queryKey: ['stream-ladder', p.cid],
+    queryFn: () => api.publiccamStream(p.cid),
+    staleTime: 60_000,
+    retry: 1,
+  })
   const d = detail?.properties
   const streamUrl = d?.stream ?? null
   const cameraId = d?.camera_id ?? null
   const tracked = (d?.tr ?? p.tr) === 1
   const canTrack = !tracked && Boolean(streamUrl)
+  const canWatch = Boolean(ladder && (ladder.mode !== 'still' || ladder.source_url))
 
   const refreshDetail = () => {
     void queryClient.invalidateQueries({ queryKey: ['publiccam-detail', p.cid] })
+    void queryClient.invalidateQueries({ queryKey: ['stream-ladder', p.cid] })
     onTracked()
   }
 
@@ -661,10 +615,10 @@ function CamPanel({
   })
 
   return (
-    <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
+    <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]/92 shadow-xl backdrop-blur-xl">
       <div className="relative h-40 bg-black">
-        {streamUrl ? (
-          <HlsPlayer src={streamUrl} title={p.n} />
+        {canWatch ? (
+          <LowLatencyPlayer ladder={ladder ?? null} badgePosition="right" />
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-slate-600">
             loading live stream…
@@ -680,20 +634,18 @@ function CamPanel({
         </div>
         <div className="text-xs text-slate-400">{p.c || 'Unknown location'}</div>
         <div className="flex flex-wrap items-center gap-2 text-[10px]">
-          <span className={`rounded px-1.5 py-0.5 ${p.s === 'active' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
+          <span className={`chip ${p.s === 'active' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.06] text-slate-400'}`}>
             {p.s ?? 'unknown'}
           </span>
-          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-bold tracking-widest text-sky-300">
-            LIVE VIDEO
-          </span>
-          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-400">{p.src}</span>
+          <span className="chip bg-sky-400/15 text-sky-300">live video</span>
+          <span className="chip bg-white/[0.06] text-slate-400">{p.src}</span>
           {(d?.at || p.at) && (
             <span className="truncate text-slate-600" title={d?.at ?? p.at}>
               {d?.at ?? p.at}
             </span>
           )}
           {tracked && (
-            <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-violet-300">tracked</span>
+            <span className="chip bg-white/10 text-slate-200">tracked</span>
           )}
         </div>
 
@@ -704,7 +656,7 @@ function CamPanel({
             <button
               onClick={() => untrack.mutate()}
               disabled={untrack.isPending}
-              className="flex-1 rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              className="btn flex-1"
             >
               {untrack.isPending ? 'Removing…' : 'Untrack'}
             </button>
@@ -713,24 +665,18 @@ function CamPanel({
               onClick={() => track.mutate()}
               disabled={tracking || !canTrack}
               title={canTrack ? 'Run YOLO detection on this live stream' : 'Waiting for live stream URL'}
-              className="flex-1 rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30 disabled:opacity-40"
+              className="btn-accent flex-1"
             >
               {tracking ? 'Tracking…' : canTrack ? 'Track live cam' : 'Live only'}
             </button>
           )}
-          {streamUrl && (
-            <button
-              onClick={() => setViewer('hls')}
-              className="rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30"
-            >
+          {canWatch && (
+            <button onClick={() => setViewer('live')} className="btn-accent">
               Live video
             </button>
           )}
           {tracked && cameraId && (
-            <button
-              onClick={() => setViewer('oraculis')}
-              className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-            >
+            <button onClick={() => setViewer('oraculis')} className="btn">
               ORACULIS feed
             </button>
           )}
@@ -743,7 +689,14 @@ function CamPanel({
         )}
       </div>
       {viewer && (
-        <CamViewer feature={feature} mode={viewer} onClose={() => setViewer(null)} />
+        <StreamTheater
+          title={p.n}
+          place={p.c}
+          cid={p.cid}
+          oraculisCameraId={cameraId}
+          initialMode={viewer}
+          onClose={() => setViewer(null)}
+        />
       )}
     </div>
   )
@@ -812,156 +765,3 @@ function SourcesPanel() {
   )
 }
 
-type ViewerMode = 'hls' | 'oraculis'
-
-const VIEWER_MODES: { key: ViewerMode; label: string; badge: string; badgeClass: string }[] = [
-  { key: 'hls', label: 'Live video', badge: 'LIVE VIDEO', badgeClass: 'text-sky-300' },
-  { key: 'oraculis', label: 'ORACULIS feed', badge: 'ORACULIS PIPELINE · LIVE', badgeClass: 'text-violet-300' },
-]
-
-/** Native HLS playback (traffic-agency streams) via hls.js. */
-function HlsPlayer({ src, title }: { src: string; title: string }) {
-  const videoRef = useRef<HTMLVideoElement>(null)
-
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    if (!Hls.isSupported()) {
-      video.src = src // Safari plays HLS natively
-      return () => {
-        video.removeAttribute('src')
-        video.load()
-      }
-    }
-    const hls = new Hls({ lowLatencyMode: true, backBufferLength: 30, maxLiveSyncPlaybackRate: 1.5 })
-    hls.loadSource(src)
-    hls.attachMedia(video)
-    return () => hls.destroy()
-  }, [src, title])
-
-  return <video ref={videoRef} title={title} className="h-full w-full" autoPlay muted playsInline controls />
-}
-
-/**
- * Full-size theater viewer: live HLS stream or continuous ORACULIS MJPEG
- * pipeline feed, plus real browser fullscreen (button or `F` key; ESC closes
- * when not fullscreen).
- */
-function CamViewer({
-  feature,
-  mode: initialMode,
-  onClose,
-}: {
-  feature: WorldcamFeature
-  mode: ViewerMode
-  onClose: () => void
-}) {
-  const p = feature.properties
-  const [mode, setMode] = useState<ViewerMode>(initialMode)
-  const [isFullscreen, setIsFullscreen] = useState(false)
-  const stageRef = useRef<HTMLDivElement>(null)
-
-  const { data: detail } = useQuery({
-    queryKey: ['publiccam-detail', p.cid],
-    queryFn: () => api.publiccamDetail(p.cid),
-    staleTime: 60_000,
-  })
-  const d = detail?.properties
-  const streamUrl = d?.stream ?? null
-  const cameraId = d?.camera_id ?? null
-
-  const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen()
-    } else {
-      void stageRef.current?.requestFullscreen().catch(() => {})
-    }
-  }, [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
-      if (event.key === 'Escape' && !document.fullscreenElement) onClose()
-      if (event.key.toLowerCase() === 'f') toggleFullscreen()
-    }
-    const onFullscreenChange = () => setIsFullscreen(Boolean(document.fullscreenElement))
-    window.addEventListener('keydown', onKey)
-    document.addEventListener('fullscreenchange', onFullscreenChange)
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.removeEventListener('fullscreenchange', onFullscreenChange)
-    }
-  }, [onClose, toggleFullscreen])
-
-  const active = VIEWER_MODES.find((item) => item.key === mode) ?? VIEWER_MODES[0]
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4" onClick={onClose}>
-      <div
-        className="w-full max-w-5xl overflow-hidden rounded-xl border border-slate-800 bg-[#141414] shadow-2xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2.5">
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold text-slate-100">{p.n}</div>
-            <div className="truncate text-[10px] text-slate-500">{p.c || 'Unknown location'}</div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={toggleFullscreen}
-              title="Fullscreen (F)"
-              className="rounded border border-slate-700 px-2 py-1 text-[10px] text-slate-300 hover:bg-slate-800"
-            >
-              {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            </button>
-            <button onClick={onClose} className="text-slate-500 hover:text-slate-300" aria-label="Close">
-              ✕
-            </button>
-          </div>
-        </div>
-
-        <div ref={stageRef} className="relative flex h-[70vh] items-center justify-center bg-black">
-          {mode === 'hls' && streamUrl ? (
-            <HlsPlayer src={streamUrl} title={p.n} />
-          ) : mode === 'oraculis' && cameraId ? (
-            <img
-              src={apiUrl(`/api/v1/cameras/${cameraId}/stream.mjpg`)}
-              alt={p.n}
-              className="max-h-full max-w-full object-contain"
-            />
-          ) : (
-            <div className="text-xs text-slate-600">Live stream unavailable.</div>
-          )}
-          <span
-            className={`pointer-events-none absolute left-2 top-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold tracking-widest ${active.badgeClass}`}
-          >
-            {active.badge}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 px-4 py-2.5">
-          {VIEWER_MODES.map((item) => {
-            const disabled = item.key === 'oraculis' && !(p.tr === 1 && cameraId)
-            const unavailable = item.key === 'hls' && !streamUrl
-            return (
-              <button
-                key={item.key}
-                onClick={() => setMode(item.key)}
-                disabled={disabled || unavailable}
-                className={`rounded border px-2.5 py-1 text-[11px] ${
-                  mode === item.key
-                    ? 'border-slate-500 bg-slate-200/10 text-slate-100'
-                    : 'border-slate-800 text-slate-400 hover:bg-slate-800/60'
-                } disabled:cursor-not-allowed disabled:opacity-40`}
-              >
-                {item.label}
-              </button>
-            )
-          })}
-          <span className="flex-1" />
-          <span className="text-[10px] text-slate-600">F = fullscreen</span>
-        </div>
-      </div>
-    </div>
-  )
-}

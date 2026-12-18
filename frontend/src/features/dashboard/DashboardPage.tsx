@@ -2,13 +2,16 @@ import { EventFeed } from './EventFeed'
 import { MapPanel } from './MapPanel'
 import { StatsBar } from './StatsBar'
 import { TimelineBar } from './TimelineBar'
+import { NearbyCamsPanel } from '../worldcams/NearbyCamsPanel'
 
 export function DashboardPage() {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-slate-800 px-6 py-3">
+      <header className="flex items-center justify-between border-b hairline px-6 py-3">
         <div>
-          <h1 className="text-lg font-semibold text-slate-100">Global Intelligence Dashboard</h1>
+          <h1 className="text-lg font-semibold tracking-tight text-slate-100">
+            Global Intelligence Dashboard
+          </h1>
           <p className="text-xs text-slate-500">
             Public data sources · live stream · severity-ranked events
           </p>
@@ -28,6 +31,9 @@ export function DashboardPage() {
           <EventFeed />
         </div>
       </div>
+
+      {/* Event ↔ cam correlation: opened from map popups + feed rows */}
+      <NearbyCamsPanel />
     </div>
   )
 }

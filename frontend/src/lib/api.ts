@@ -148,6 +148,7 @@ export interface WorldcamFeature {
     at?: string // attribution
     stream?: string | null // HLS stream URL (detail responses only)
     camera_id?: string | null // ORACULIS camera when tracked (detail only)
+    dist_km?: number // nearest-cam responses only
     tr: 0 | 1 // tracked
   }
   geometry: { type: 'Point'; coordinates: [number, number] }
@@ -174,6 +175,25 @@ export interface WorldcamClusterResponse {
   total: number
   type: 'FeatureCollection'
   features: WorldcamClusterFeature[]
+}
+
+// Playback ladder for one public cam (GET /publiccams/{cid}/stream):
+// webrtc (sub-second WHEP via MediaMTX) -> bridge LL-HLS -> direct HLS -> still.
+export interface StreamLadder {
+  mode: 'webrtc' | 'hls' | 'still'
+  cid: string
+  attribution: string | null
+  source_url: string | null
+  still_url: string | null
+  whep_url: string | null
+  hls_url: string | null
+  webrtc: boolean
+}
+
+export interface NearbyCamsResponse {
+  total: number
+  type: 'FeatureCollection'
+  features: WorldcamFeature[]
 }
 
 // Notifications (ntfy + webhooks)
@@ -290,6 +310,12 @@ export const api = {
   },
   publiccamDetail: (canonical: string) =>
     getJson<WorldcamFeature>(`/api/v1/publiccams/${encodeURIComponent(canonical)}`),
+  publiccamStream: (canonical: string) =>
+    getJson<StreamLadder>(`/api/v1/publiccams/${encodeURIComponent(canonical)}/stream`),
+  worldcamsNearest: (lat: number, lon: number, limit = 6) =>
+    getJson<NearbyCamsResponse>(
+      `/api/v1/worldcams/nearest?lat=${lat}&lon=${lon}&limit=${limit}`,
+    ),
   trackPubliccam: (canonical: string) =>
     postJson<{ tracked: boolean; camera: CameraInfo }>(
       `/api/v1/publiccams/${encodeURIComponent(canonical)}/track`,
