@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, type GeoLayerInfo } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 
 function Panel({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -149,7 +150,7 @@ export function GeointPage() {
                 <div className="text-[10px] text-slate-500">Located camera nodes</div>
               </a>
               <a
-                href="/api/v1/events/export?format=csv&since_hours=24"
+                href={apiUrl('/api/v1/events/export?format=csv&since_hours=24')}
                 className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-300 hover:border-slate-600"
               >
                 <div className="font-medium text-slate-200">Events · CSV</div>
@@ -174,7 +175,7 @@ export function GeointPage() {
                   </div>
                 </div>
                 <a
-                  href={`/api/v1/geo/layers/${layer.id}/export`}
+                  href={apiUrl(`/api/v1/geo/layers/${layer.id}/export`)}
                   className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
                 >
                   export
@@ -223,7 +224,7 @@ export function GeointPage() {
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
             The <span className="text-slate-300">Offline</span> basemap on the Dashboard proxies Esri Canvas tiles
-            through <span className="font-mono text-slate-400">{stats?.tile_url_template ?? '/api/v1/geo/tiles/…'}</span>{' '}
+            through <span className="font-mono text-slate-400">{apiUrl(stats?.tile_url_template ?? '/api/v1/geo/tiles/…')}</span>{' '}
             and stores each tile under <span className="font-mono text-slate-400">data/tiles</span>. Previously viewed
             areas remain available with no internet connection; uncached tiles return 503 and MapLibre keeps the last
             view.

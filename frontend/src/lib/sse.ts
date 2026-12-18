@@ -1,5 +1,6 @@
 /** SSE connector for the live intelligence stream (/api/v1/events/stream). */
 
+import { apiUrl } from './apiUrl'
 import type { EventItem } from './api'
 
 export interface StreamMessage {
@@ -19,7 +20,7 @@ export interface StreamHandlers {
  * onStatus reflects connection state for the LIVE badge.
  */
 export function connectIntelligence(handlers: StreamHandlers): EventSource {
-  const source = new EventSource('/api/v1/events/stream')
+  const source = new EventSource(apiUrl('/api/v1/events/stream'))
 
   source.addEventListener('snapshot', (e) => {
     const msg = JSON.parse((e as MessageEvent).data) as StreamMessage

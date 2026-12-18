@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { api, type CameraInfo, type EventItem, type GeoLayerInfo } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 import { CAMERA_COLOR, eventTypeLabel, severityColor } from '../../lib/constants'
 import { selectDisplayedEvents, useEventsStore } from '../../stores/events'
 
@@ -58,7 +59,7 @@ function esriGrayStyle(name: 'dark' | 'light'): any {
 function cachedGrayStyle(): any {
   const tile = (layer: 'base' | 'labels', variant: 'dark' | 'light') => ({
     type: 'raster',
-    tiles: [`/api/v1/geo/tiles/${variant}/${layer}/{z}/{x}/{y}.png`],
+    tiles: [apiUrl(`/api/v1/geo/tiles/${variant}/${layer}/{z}/{x}/{y}.png`)],
     tileSize: 256,
     maxzoom: 16,
   })

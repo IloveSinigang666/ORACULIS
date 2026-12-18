@@ -7,6 +7,7 @@ import {
   type CameraInfo,
   type PrivacyMask,
 } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 
 const STATUS_STYLES: Record<string, string> = {
   online: 'bg-emerald-500/10 text-emerald-400',
@@ -117,7 +118,7 @@ export function CameraCard({ camera }: Props) {
             <WhepPlayer url={webrtcUrl} />
           ) : (
             <img
-              src={`/api/v1/cameras/${camera.id}/stream.mjpg`}
+              src={apiUrl(`/api/v1/cameras/${camera.id}/stream.mjpg`)}
               alt={camera.name}
               className="h-full w-full object-contain"
             />

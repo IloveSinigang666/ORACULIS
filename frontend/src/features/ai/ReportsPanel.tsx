@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api, type ReportInfo } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 
 export function ReportsPanel() {
   const queryClient = useQueryClient()
@@ -83,7 +84,7 @@ export function ReportsPanel() {
           </h2>
           {selected && (
             <a
-              href={`/api/v1/ai/reports/${selected.id}/export.md`}
+              href={apiUrl(`/api/v1/ai/reports/${selected.id}/export.md`)}
               className="rounded-md bg-slate-800 px-3 py-1 text-xs text-slate-300 hover:bg-slate-700"
             >
               Export .md

@@ -1,5 +1,7 @@
 /** Typed API client for the ORACULIS backend (same-origin via Vite proxy / nginx). */
 
+import { apiUrl } from './apiUrl'
+
 export interface EventItem {
   id: string
   source_key: string
@@ -328,19 +330,19 @@ export interface ReliabilityInfo {
 }
 
 async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url)
+  const response = await fetch(apiUrl(url))
   if (!response.ok) throw new Error(`GET ${url} -> ${response.status}`)
   return (await response.json()) as T
 }
 
 async function postJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { method: 'POST' })
+  const response = await fetch(apiUrl(url), { method: 'POST' })
   if (!response.ok) throw new Error(`POST ${url} -> ${response.status}`)
   return (await response.json()) as T
 }
 
 async function sendJson<T>(method: 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(apiUrl(url), {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -426,7 +428,7 @@ export const api = {
   recordNow: (id: string, seconds = 10) =>
     postJson<{ recording: boolean }>(`/api/v1/cameras/${id}/record?seconds=${seconds}`),
   recordingUrl: (cameraId: string, recordingId: string) =>
-    `/api/v1/cameras/${cameraId}/recordings/${recordingId}/download`,
+    apiUrl(`/api/v1/cameras/${cameraId}/recordings/${recordingId}/download`),
 
   // World camera catalog (Windy Webcams)
   worldcamClusters: (params: Record<string, string | number | boolean> = {}) => {
@@ -500,8 +502,8 @@ export const api = {
   geoTileStats: () => getJson<GeoTileStats>('/api/v1/geo/tiles/stats'),
   purgeGeoTiles: () => sendJson<{ purged_tiles: number }>('DELETE', '/api/v1/geo/tiles'),
   geoEventExportUrl: (hours = 24) =>
-    `/api/v1/geo/export/events?since_hours=${hours}&download=true`,
-  geoCameraExportUrl: () => '/api/v1/geo/export/cameras?download=true',
+    apiUrl(`/api/v1/geo/export/events?since_hours=${hours}&download=true`),
+  geoCameraExportUrl: () => apiUrl('/api/v1/geo/export/cameras?download=true'),
 
   // AI engine (Phase 3)
   aiStatus: () => getJson<AIStatus>('/api/v1/ai/status'),
@@ -544,12 +546,12 @@ export const api = {
   generateCaseReport: (id: string) =>
     postJson<{ id: string; title: string; content_md: string }>(`/api/v1/cases/${id}/report`),
   caseExportUrl: (id: string, format: 'json' | 'csv' | 'md' | 'pdf') =>
-    `/api/v1/cases/${id}/export?format=${format}`,
+    apiUrl(`/api/v1/cases/${id}/export?format=${format}`),
   caseEvidence: (id: string) => getJson<CaseEvidence[]>(`/api/v1/cases/${id}/evidence`),
   uploadCaseEvidence: async (id: string, file: File) => {
     const body = new FormData()
     body.append('file', file)
-    const response = await fetch(`/api/v1/cases/${id}/evidence`, { method: 'POST', body })
+    const response = await fetch(apiUrl(`/api/v1/cases/${id}/evidence`), { method: 'POST', body })
     if (!response.ok) throw new Error(`Upload failed (${response.status})`)
     return (await response.json()) as { id: string; filename: string; sha256: string }
   },

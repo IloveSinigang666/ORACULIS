@@ -157,6 +157,39 @@ docker compose up --build
 
 Optional profiles: `docker compose --profile ai up` (adds Ollama), `--profile postgres` (adds PostGIS).
 
+## Deployment (Vercel frontend + hosted backend)
+
+The frontend is a static Vite SPA and deploys to Vercel; the backend is a long-running
+stateful service (scheduler, SSE/MJPEG streams, SQLite on disk, vision pipeline) and must
+run on an always-on container host such as Railway, Render, or Fly.io.
+
+### Backend (Railway / Render / Fly.io)
+
+- Deploy the repo with root directory `backend` (builds from `backend/Dockerfile`, which
+  honors the platform `$PORT`).
+- Attach a persistent volume mounted at `/app/data` (holds the SQLite DB, backups,
+  evidence, recordings, snapshots, tile cache).
+- Environment variables:
+  - `ORACULIS_SECRET_KEY=<long random string>`
+  - `ORACULIS_ENVIRONMENT=production`
+  - `ORACULIS_DATABASE_URL=sqlite+aiosqlite:////app/data/oraculis.db`
+  - `ORACULIS_CORS_ORIGINS=["https://<your-app>.vercel.app"]`
+  - `ORACULIS_FIRST_SUPERUSER_EMAIL` / `ORACULIS_FIRST_SUPERUSER_PASSWORD`
+  - Leave `ORACULIS_RBAC_ENABLED=false` (the frontend has no login UI yet).
+- Health check path: `/api/v1/health`. Run a single replica (in-process scheduler + SQLite).
+- Cloud caveats: local webcam/RTSP cameras are unreachable from a hosted container (file
+  cameras and WorldCams tracking work); the YOLO ONNX model is not baked into the image, so
+  vision degrades to motion-only unless you provision it.
+
+### Frontend (Vercel)
+
+- Create a Vercel project with **Root Directory** `frontend` (Framework Preset: Vite,
+  build `npm run build`, output `dist`). `vercel.json` adds the SPA rewrite for
+  `BrowserRouter` deep links.
+- Set `VITE_API_BASE_URL=https://<your-backend-domain>` (inlined at build time — redeploy
+  after changing it). Empty = same-origin `/api` (local dev via Vite proxy / Docker nginx).
+- Add the Vercel origin to the backend's `ORACULIS_CORS_ORIGINS`.
+
 ## Project structure
 
 ```

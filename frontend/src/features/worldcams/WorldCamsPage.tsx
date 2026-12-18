@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
 import { api, type WorldcamFeature, type WorldcamStats } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 
 const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
 
@@ -1007,7 +1008,7 @@ function CamViewer({
             />
           ) : mode === 'oraculis' && cameraId ? (
             <img
-              src={`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`}
+              src={apiUrl(`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`)}
               alt={p.n}
               className="max-h-full max-w-full object-contain"
             />

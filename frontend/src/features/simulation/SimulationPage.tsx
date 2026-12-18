@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { apiUrl } from '../../lib/apiUrl'
+
 interface ScenarioInfo {
   id: string
   key: string
@@ -31,7 +33,7 @@ export function SimulationPage() {
 
   const { data: scenarios, isLoading } = useQuery({
     queryKey: ['simulation-scenarios'],
-    queryFn: async () => (await fetch('/api/v1/simulation/scenarios')).json() as Promise<ScenarioInfo[]>,
+    queryFn: async () => (await fetch(apiUrl('/api/v1/simulation/scenarios'))).json() as Promise<ScenarioInfo[]>,
     refetchInterval: 3000,
   })
 
@@ -39,17 +41,17 @@ export function SimulationPage() {
 
   const start = useMutation({
     mutationFn: (key: string) =>
-      fetch(`/api/v1/simulation/${key}/start`, { method: 'POST' }).then((r) => r.json()),
+      fetch(apiUrl(`/api/v1/simulation/${key}/start`), { method: 'POST' }).then((r) => r.json()),
     onSuccess: invalidate,
   })
   const stop = useMutation({
     mutationFn: (key: string) =>
-      fetch(`/api/v1/simulation/${key}/stop`, { method: 'POST' }).then((r) => r.json()),
+      fetch(apiUrl(`/api/v1/simulation/${key}/stop`), { method: 'POST' }).then((r) => r.json()),
     onSuccess: invalidate,
   })
   const create = useMutation({
     mutationFn: () =>
-      fetch('/api/v1/simulation/scenarios', {
+      fetch(apiUrl('/api/v1/simulation/scenarios'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: editorJson,

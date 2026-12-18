@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { api } from '../../lib/api'
+import { apiUrl } from '../../lib/apiUrl'
 
 // ---------------------------------------------------------------- shared bits
 
@@ -41,7 +42,7 @@ export function CyberPage() {
 
   const { data: assets, isLoading } = useQuery({
     queryKey: ['cyber-assets'],
-    queryFn: async () => (await fetch('/api/v1/cyber/assets')).json() as Promise<Asset[]>,
+    queryFn: async () => (await fetch(apiUrl('/api/v1/cyber/assets'))).json() as Promise<Asset[]>,
     refetchInterval: 10_000,
   })
 
@@ -49,7 +50,7 @@ export function CyberPage() {
 
   const create = useMutation({
     mutationFn: () =>
-      fetch('/api/v1/cyber/assets', {
+      fetch(apiUrl('/api/v1/cyber/assets'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -64,11 +65,11 @@ export function CyberPage() {
     },
   })
   const monitor = useMutation({
-    mutationFn: () => fetch('/api/v1/cyber/monitor/run', { method: 'POST' }).then((r) => r.json()),
+    mutationFn: () => fetch(apiUrl('/api/v1/cyber/monitor/run'), { method: 'POST' }).then((r) => r.json()),
     onSuccess: invalidate,
   })
   const remove = useMutation({
-    mutationFn: (id: string) => fetch(`/api/v1/cyber/assets/${id}`, { method: 'DELETE' }),
+    mutationFn: (id: string) => fetch(apiUrl(`/api/v1/cyber/assets/${id}`), { method: 'DELETE' }),
     onSuccess: invalidate,
   })
 
@@ -436,7 +437,7 @@ export function CasesPage() {
                         verify
                       </button>
                       <a
-                        href={`/api/v1/cases/${detail.id}/evidence/${item.id}/download`}
+                        href={apiUrl(`/api/v1/cases/${detail.id}/evidence/${item.id}/download`)}
                         className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
                       >
                         download
@@ -518,7 +519,7 @@ export function AdminPage() {
   const { data: audit } = useQuery({
     queryKey: ['admin-audit'],
     queryFn: async () =>
-      (await fetch('/api/v1/admin/audit?limit=30')).json() as Promise<
+      (await fetch(apiUrl('/api/v1/admin/audit?limit=30'))).json() as Promise<
         { method: string; path: string; status_code: number; created_at: string }[]
       >,
     refetchInterval: 10_000,
@@ -764,7 +765,7 @@ export function AdminPage() {
                   <span className="text-slate-600">{(backup.size_bytes / 1024 / 1024).toFixed(2)} MB</span>
                   <span className="flex-1" />
                   <a
-                    href={`/api/v1/admin/backups/${encodeURIComponent(backup.name)}/download`}
+                    href={apiUrl(`/api/v1/admin/backups/${encodeURIComponent(backup.name)}/download`)}
                     className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
                   >
                     download
