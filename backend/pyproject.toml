@@ -20,7 +20,7 @@ dependencies = [
     # v14+ uses pwdlib (bcrypt>=4.1) — no passlib pin needed
     "fastapi-users[sqlalchemy]>=14,<15",
     # Phase 2: vision engine
-    "opencv-python>=4.10",
+    "opencv-python-headless>=4.10",
     "numpy>=1.26",
     "onnxruntime>=1.19",
     # Phase 3: semantic search (AI engine)
