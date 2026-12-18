@@ -17,10 +17,6 @@ import threading
 import time
 from collections import Counter, deque
 
-# Bound FFmpeg RTSP connects/reads (TCP transport, ~30s worst-case open interrupt).
-# Must be set before the first cv2.VideoCapture call.
-os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|timeout;5000000")
-
 import cv2
 import numpy as np
 
@@ -42,6 +38,15 @@ _RING_BUFFER_SECONDS = 30
 _OBSTRUCTION_CHECK_INTERVAL = 2.0
 _OBSTRUCTION_FREEZE_SECONDS = 20.0
 _OBSTRUCTION_DEDUP_BUCKET = 600
+
+# Bound FFmpeg network I/O and point its OpenSSL (compiled with
+# OPENSSLDIR=/ffmpeg_build, which doesn't exist in Linux containers) at the
+# system CA bundle so HTTPS HLS streams verify correctly.
+_FFMPEG_OPEN_LOCK = threading.Lock()
+_RTSP_CAPTURE_OPTIONS = "rtsp_transport;tcp|timeout;5000000"
+# HLS playlists + first segment can take a few seconds to fetch.
+_HLS_CAPTURE_OPTIONS = "timeout;15000000"
+_SYSTEM_CA_FILE = "/etc/ssl/certs/ca-certificates.crt"
 
 
 class CameraWorker:
@@ -295,9 +300,25 @@ class CameraWorker:
 
     def _open_capture(self):
         camera = self.camera
+        # Live streams only (RTSP / HLS). No files or personal capture hardware.
+        options = (
+            _RTSP_CAPTURE_OPTIONS if camera.camera_type == "rtsp" else _HLS_CAPTURE_OPTIONS
+        )
         try:
-            # Live streams only (RTSP / HLS). No files or personal capture hardware.
-            cap = cv2.VideoCapture(camera.source_ref)
+            # OpenCV's FFmpeg backend reads OPENCV_FFMPEG_CAPTURE_OPTIONS on each open.
+            with _FFMPEG_OPEN_LOCK:
+                if os.path.exists(_SYSTEM_CA_FILE):
+                    os.environ.setdefault("SSL_CERT_FILE", _SYSTEM_CA_FILE)
+                    os.environ.setdefault("SSL_CERT_DIR", "/etc/ssl/certs")
+                previous = os.environ.get("OPENCV_FFMPEG_CAPTURE_OPTIONS")
+                os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = options
+                try:
+                    cap = cv2.VideoCapture(camera.source_ref, cv2.CAP_FFMPEG)
+                finally:
+                    if previous is None:
+                        os.environ.pop("OPENCV_FFMPEG_CAPTURE_OPTIONS", None)
+                    else:
+                        os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = previous
             if not cap.isOpened():
                 cap.release()
                 return None

@@ -4,6 +4,11 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
+# Bundled OpenCV FFmpeg links an OpenSSL built for /ffmpeg_build; point it at
+# the system trust store so HTTPS HLS streams verify correctly.
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_DIR=/etc/ssl/certs
+
 WORKDIR /app
 
 # Small runtime libs for onnxruntime / headless OpenCV on python:slim.

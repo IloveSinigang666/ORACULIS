@@ -13,6 +13,7 @@ from app.auth.schemas import UserCreate
 from app.core.config import settings
 from app.db.session import SessionLocal, ensure_sqlite_dir
 from app.models import AlertRule, Camera, PublicCamera, Source
+from app.models.public_camera import CameraSource
 from app.models.user import User
 
 logger = logging.getLogger(__name__)
@@ -119,11 +120,14 @@ async def run_startup_seeds() -> None:
 
 async def _cleanup_non_live_cameras() -> None:
     """Remove tracked still/snapshot/file cameras so only live video remains."""
+    from app.modules.publiccams import REGISTRY
+
+    active_sources = set(REGISTRY)
     async with SessionLocal() as session:
         deleted_cameras = 0
-        # Non-HLS catalog rows and any camera they tracked must go.
+        # Non-HLS / retired-source catalog rows and any camera they tracked must go.
         for cam in (await session.execute(select(PublicCamera))).scalars().all():
-            if cam.media_kind == "hls" and cam.stream_url:
+            if cam.media_kind == "hls" and cam.stream_url and cam.source in active_sources:
                 continue
             if cam.camera_id:
                 camera = await session.get(Camera, cam.camera_id)
@@ -151,9 +155,18 @@ async def _cleanup_non_live_cameras() -> None:
                 await session.delete(source)
             await session.delete(camera)
             deleted_cameras += 1
+
+        # Drop registry rows for adapters that no longer exist (e.g. snapshot-only).
+        legacy_sources = 0
+        for source_row in (await session.execute(select(CameraSource))).scalars().all():
+            if source_row.key not in active_sources:
+                await session.delete(source_row)
+                legacy_sources += 1
         await session.commit()
         if deleted_cameras:
             logger.info("Pruned non-live cameras: %d removed", deleted_cameras)
+        if legacy_sources:
+            logger.info("Pruned retired publiccam sources: %d removed", legacy_sources)
 
 
 async def _ensure_camera_catalog_view() -> None:
