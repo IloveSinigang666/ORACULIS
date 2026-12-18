@@ -11,7 +11,7 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.constants import SEVERITY_ORDER, severity_at_least
+from app.core.constants import severity_at_least
 from app.core.time import utcnow
 from app.models.alert import Alert, AlertRule
 from app.models.event import Event
@@ -29,7 +29,6 @@ async def evaluate_event(session: AsyncSession, event: Event) -> list[Alert]:
 
     now = utcnow()
     triggered: list[Alert] = []
-    event_severity = SEVERITY_ORDER.get(event.severity, 0)
 
     for rule in rules:
         if rule.event_type is not None and rule.event_type != event.type:

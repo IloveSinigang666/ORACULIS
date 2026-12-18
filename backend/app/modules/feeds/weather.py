@@ -9,7 +9,6 @@ fixed set of reference cities and emits:
 """
 
 import logging
-from datetime import datetime, timezone
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession

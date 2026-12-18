@@ -113,7 +113,6 @@ async def _persist_recording(
     camera_id: str, path: str, trigger: str, duration: float, size: int
 ) -> None:
     from app.db.session import SessionLocal
-    from app.models.camera import Camera
     from app.models.report import Recording
 
     try:

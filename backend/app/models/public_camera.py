@@ -1,9 +1,9 @@
 """Public camera catalogs (Phase 7).
 
-Multi-source ingest of agency-published traffic/scenic cameras (Caltrans CWWP2,
-CARS 511 map-features, …), normalised into one table keyed by
-``source:native_id``. Rows are health-probed on a schedule and served to the
-globe through the ``camera_catalog`` view (union with the Windy catalog).
+Ingest of agency-published live HLS traffic cameras (Caltrans CWWP2, CARS 511,
+…), normalised into one table keyed by ``source:native_id``. Rows are
+health-probed on a schedule and served to the globe through the live-only
+``camera_catalog`` view.
 """
 
 import uuid
@@ -57,7 +57,7 @@ class PublicCamera(Base):
     lat: Mapped[float] = mapped_column(Float, index=True)
     lon: Mapped[float] = mapped_column(Float, index=True)
 
-    # snapshot | mjpeg | hls
+    # hls (live streams only; legacy snapshot/mjpeg rows are pruned at startup)
     media_kind: Mapped[str] = mapped_column(String(16), default="snapshot", index=True)
     still_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     stream_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
@@ -70,7 +70,7 @@ class PublicCamera(Base):
     stream_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_good_frame_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    # Trackable into the ORACULIS vision pipeline (snapshot cams only)
+    # Trackable into the ORACULIS vision pipeline (live HLS streams)
     tracked: Mapped[bool] = mapped_column(Boolean, default=False)
     camera_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("cameras.id", ondelete="SET NULL"), nullable=True

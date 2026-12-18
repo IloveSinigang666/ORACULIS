@@ -1,8 +1,9 @@
 """Startup seeds: ensure SQLite directory, default sources, default alert rules,
-and the first superuser."""
+the first superuser, and prune non-live camera artifacts."""
 
 import logging
 
+from fastapi_users.db import SQLAlchemyUserDatabase
 from fastapi_users.exceptions import UserAlreadyExists
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,9 +12,8 @@ from app.auth.manager import UserManager
 from app.auth.schemas import UserCreate
 from app.core.config import settings
 from app.db.session import SessionLocal, ensure_sqlite_dir
-from app.models import AlertRule, Source
+from app.models import AlertRule, Camera, PublicCamera, Source
 from app.models.user import User
-from fastapi_users.db import SQLAlchemyUserDatabase
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,21 @@ DEFAULT_RULES: list[dict] = [
     # Phase 6 — system health (#106)
     {"name": "System health degradation", "event_type": "system_health", "min_severity": 2},
 ]
+
+_STILL_URL_HINTS = (
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".webp",
+    "imgproxy",
+    "/preview/",
+    "/thumbnail/",
+)
+
+
+def _is_still_url(url: str) -> bool:
+    lowered = (url or "").lower()
+    return any(hint in lowered for hint in _STILL_URL_HINTS)
 
 
 async def seed_defaults(session: AsyncSession) -> None:
@@ -95,54 +110,65 @@ async def run_startup_seeds() -> None:
     ensure_sqlite_dir()
     await _migrate_columns()
     await _ensure_camera_catalog_view()
+    await _cleanup_non_live_cameras()
     async with SessionLocal() as session:
         await seed_defaults(session)
-        from app.api.v1.simulation import seed_builtin_scenarios
-
-        await seed_builtin_scenarios(session)
         await session.commit()
     await create_first_superuser()
 
 
+async def _cleanup_non_live_cameras() -> None:
+    """Remove tracked still/snapshot/file cameras so only live video remains."""
+    async with SessionLocal() as session:
+        deleted_cameras = 0
+        # Non-HLS catalog rows and any camera they tracked must go.
+        for cam in (await session.execute(select(PublicCamera))).scalars().all():
+            if cam.media_kind == "hls" and cam.stream_url:
+                continue
+            if cam.camera_id:
+                camera = await session.get(Camera, cam.camera_id)
+                if camera is not None:
+                    source = (
+                        await session.execute(
+                            select(Source).where(Source.key == f"cam:{camera.key}")
+                        )
+                    ).scalar_one_or_none()
+                    if source is not None:
+                        await session.delete(source)
+                    await session.delete(camera)
+                    deleted_cameras += 1
+            await session.delete(cam)
+
+        for camera in (await session.execute(select(Camera))).scalars().all():
+            legacy = camera.camera_type not in ("rtsp", "world")
+            still_world = camera.camera_type == "world" and _is_still_url(camera.source)
+            if not legacy and not still_world:
+                continue
+            source = (
+                await session.execute(select(Source).where(Source.key == f"cam:{camera.key}"))
+            ).scalar_one_or_none()
+            if source is not None:
+                await session.delete(source)
+            await session.delete(camera)
+            deleted_cameras += 1
+        await session.commit()
+        if deleted_cameras:
+            logger.info("Pruned non-live cameras: %d removed", deleted_cameras)
+
+
 async def _ensure_camera_catalog_view() -> None:
-    """Union of Windy + public cameras in one shape for the globe endpoints."""
+    """Live public-camera catalog in one shape for the /worldcams endpoints."""
     from sqlalchemy import text
 
     async with SessionLocal() as session:
-        # Proximity dedupe/alias lookups need a composite index on the big table.
         await session.execute(
-            text("CREATE INDEX IF NOT EXISTS idx_worldcam_latlon ON worldcam_catalog(lat, lon)")
+            text("CREATE INDEX IF NOT EXISTS idx_publiccam_latlon ON public_cameras(lat, lon)")
         )
+        await session.execute(text("DROP VIEW IF EXISTS camera_catalog"))
         await session.execute(
             text(
                 """
-                CREATE VIEW IF NOT EXISTS camera_catalog AS
-                SELECT
-                    'windy:' || webcam_id AS canonical,
-                    'windy' AS src,
-                    webcam_id AS num_id,
-                    CAST(NULL AS TEXT) AS public_uid,
-                    title AS title,
-                    CASE
-                        WHEN city IS NOT NULL AND country IS NOT NULL THEN city || ', ' || country
-                        WHEN city IS NOT NULL THEN city
-                        ELSE country
-                    END AS place,
-                    CASE status WHEN 'active' THEN 'active' ELSE 'inactive' END AS status,
-                    CAST(view_count AS INTEGER) AS views,
-                    CASE tracked WHEN 1 THEN 1 ELSE 0 END AS tracked,
-                    lat AS lat,
-                    lon AS lon,
-                    'still' AS media,
-                    thumbnail_url AS thumb,
-                    preview_url AS preview,
-                    player_url AS player,
-                    NULL AS camera_id,
-                    synced_at AS refreshed_at,
-                    'Windy Webcams' AS attribution
-                FROM worldcam_catalog
-                WHERE lat IS NOT NULL AND lon IS NOT NULL
-                UNION ALL
+                CREATE VIEW camera_catalog AS
                 SELECT
                     canonical_id AS canonical,
                     source AS src,
@@ -163,7 +189,10 @@ async def _ensure_camera_catalog_view() -> None:
                     updated_at AS refreshed_at,
                     attribution AS attribution
                 FROM public_cameras
-                WHERE lat IS NOT NULL AND lon IS NOT NULL
+                WHERE media_kind = 'hls'
+                  AND stream_url IS NOT NULL
+                  AND lat IS NOT NULL
+                  AND lon IS NOT NULL
                 """
             )
         )

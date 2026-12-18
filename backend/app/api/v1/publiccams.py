@@ -1,13 +1,14 @@
-"""Public camera catalog API (Phase 7).
+"""Public camera catalog API (live HLS video only).
 
 - `GET  /publiccams/sources`            — ingest registry (per-source stats)
 - `POST /publiccams/sources/{key}/sync` — kick one source sync now
+- `POST /publiccams/sources/{key}/toggle` — enable/disable one source
 - `POST /publiccams/probe`              — run one liveness probe cycle now
-- `GET  /publiccams/{canonical}`        — one cam (panel detail, slim shape)
-- `POST /publiccams/{canonical}/track`  — register snapshot cam -> YOLO pipeline
+- `GET  /publiccams/{canonical}`        — one cam (panel detail, live stream URL)
+- `POST /publiccams/{canonical}/track`  — register live stream -> YOLO pipeline
 - `DELETE /publiccams/{canonical}/track`
 
-The globe itself reads the merged `camera_catalog` view via the /worldcams
+The globe itself reads the live `camera_catalog` view via the /worldcams
 endpoints — this router handles source management and public-cam details.
 """
 
@@ -32,15 +33,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/publiccams", tags=["publiccams"])
 
-# Public snapshot cams join the pipeline like Windy world cams: stills only,
-# detection at a relaxed cadence.
+# Tracked public cams are continuous live HLS streams, so they run the full
+# motion + YOLO pipeline at a modest cadence.
 PUBLIC_TRACK_DEFAULTS: dict[str, Any] = {
     "camera_type": "world",
-    "motion_enabled": False,
+    "motion_enabled": True,
     "detect_enabled": True,
-    "target_fps": 1,
-    "detection_interval_sec": 900,
-    "motion_cooldown_sec": 3600,
+    "target_fps": 2,
+    "detection_interval_sec": 15,
+    "motion_cooldown_sec": 60,
 }
 
 
@@ -53,10 +54,7 @@ def _detail_properties(cam: PublicCamera) -> dict[str, Any]:
         "c": cam.place or "",
         "s": "active" if cam.status == "online" else "inactive",
         "v": 0,
-        "mk": cam.media_kind,
-        "t": cam.still_url,
-        "pr": cam.still_url,
-        "p": None,
+        "mk": "hls",
         "stream": cam.stream_url,
         "tr": 1 if cam.tracked else 0,
         "camera_id": str(cam.camera_id) if cam.camera_id else None,
@@ -149,9 +147,9 @@ async def track_public_camera(canonical: str, session: SessionDep) -> dict[str, 
     ).scalar_one_or_none()
     if cam is None:
         raise HTTPException(status_code=404, detail="Camera not found in catalog")
-    if cam.media_kind != "snapshot" or not cam.still_url:
+    if cam.media_kind != "hls" or not cam.stream_url:
         raise HTTPException(
-            status_code=409, detail="Only snapshot cams can be tracked (stream support is coming)"
+            status_code=409, detail="Only live HLS camera streams can be tracked"
         )
     if cam.tracked and cam.camera_id:
         raise HTTPException(status_code=409, detail="Camera already tracked")
@@ -166,7 +164,7 @@ async def track_public_camera(canonical: str, session: SessionDep) -> dict[str, 
     camera = Camera(
         key=key,
         name=cam.title[:255],
-        source=cam.still_url,
+        source=cam.stream_url,
         location_name=cam.place,
         lat=cam.lat,
         lon=cam.lon,

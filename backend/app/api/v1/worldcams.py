@@ -1,24 +1,16 @@
-"""World camera globe API (Windy + public agency catalogs, merged).
+"""World camera globe API — live public HLS catalog (read-only).
 
-The globe reads the `camera_catalog` VIEW = Windy catalog ∪ public agency cams
-(Caltrans, CARS 511, …), so clustering, pagination and ETag treat every source
-as one catalog.
+The globe reads the `camera_catalog` VIEW = live public agency cameras only.
 
 - `GET  /worldcams`            — GeoJSON points (paginated)
 - `GET  /worldcams/clusters`   — server-side aggregated clusters (~45 px spacing)
-- `GET  /worldcams/stats`      — Windy sync status
-- `POST /worldcams/sync`       — kick a Windy sweep cycle
-- `GET  /worldcams/{id}`       — one Windy cam (panel detail)
-- `POST /worldcams/{id}/track` — register as a `world` camera -> vision pipeline
-- `DELETE /worldcams/{id}/track`
+- `GET  /worldcams/stats`      — live catalog counts
 
-Public-cam details/tracking live under /publiccams/*; features carry `src` +
-`cid` so the frontend routes to the right detail endpoint.
+Details/tracking live under /publiccams/*; features carry `src` + `cid` so the
+frontend routes to the right detail endpoint.
 """
 
-import logging
 import re
-import uuid as uuid_module
 from typing import Any
 
 import orjson
@@ -26,71 +18,26 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import Integer, cast, func, select
 
 from app.api.deps import SessionDep
-from app.core.config import settings
-from app.models import Camera, Source
 from app.models.catalog_view import CameraCatalogRow, camera_catalog
-from app.models.worldcam import Worldcam, WorldcamCell
-from app.modules.vision import mediamtx
-from app.modules.vision.manager import camera_manager
-from app.modules.vision.persist import ensure_camera_source
-from app.modules.worldcams.sync import catalog_sync, run_sync_job
-
-logger = logging.getLogger(__name__)
+from app.models.public_camera import PublicCamera
 
 router = APIRouter(prefix="/worldcams", tags=["worldcams"])
-
-# Tracked world cams are stills refreshed upstream every few minutes: running
-# motion detection on them would be noise, so they ship with detection only.
-WORLD_TRACK_DEFAULTS: dict[str, Any] = {
-    "camera_type": "world",
-    "motion_enabled": False,
-    "detect_enabled": True,
-    "target_fps": 1,
-    "detection_interval_sec": 900,
-    "motion_cooldown_sec": 3600,
-}
-
-
-def _feature(cam: Worldcam, *, detailed: bool = True) -> dict[str, Any]:
-    """GeoJSON feature for one Windy cam (detail endpoint)."""
-    properties: dict[str, Any] = {
-        "id": cam.webcam_id,
-        "cid": f"windy:{cam.webcam_id}",
-        "src": "windy",
-        "mk": "still",
-        "n": cam.title,
-        "c": ", ".join(x for x in [cam.city, cam.country] if x),
-        "s": cam.status,
-        "v": cam.view_count,
-        "tr": 1 if cam.tracked else 0,
-    }
-    if detailed:
-        properties["t"] = cam.thumbnail_url
-        properties["pr"] = cam.preview_url  # higher-res still for the live view
-        properties["p"] = cam.player_url
-    return {
-        "type": "Feature",
-        "id": cam.webcam_id,
-        "properties": properties,
-        "geometry": {"type": "Point", "coordinates": [cam.lon, cam.lat]},
-    }
 
 
 def _view_feature(row: CameraCatalogRow) -> dict[str, Any]:
     """Slim GeoJSON feature from one merged catalog row (no ORM hydration)."""
-    is_windy = row.src == "windy"
     properties: dict[str, Any] = {
-        "id": row.num_id if is_windy else None,
+        "id": None,
         "cid": row.canonical,
         "src": row.src,
         "n": row.title,
         "c": row.place or "",
         "s": row.status,
         "v": int(row.views or 0),
-        "mk": row.media,
+        "mk": "hls",
         "tr": int(row.tracked or 0),
     }
-    if not is_windy and row.attribution:
+    if row.attribution:
         properties["at"] = row.attribution
     return {
         "type": "Feature",
@@ -115,8 +62,12 @@ def _catalog_filters(
     live_only: bool,
     sources: str | None = None,
 ) -> tuple[list[Any], str]:
-    """Shared WHERE conditions over the merged catalog view."""
-    conditions: list[Any] = [camera_catalog.c.lat.is_not(None), camera_catalog.c.lon.is_not(None)]
+    """Shared WHERE conditions over the live catalog view."""
+    conditions: list[Any] = [
+        camera_catalog.c.lat.is_not(None),
+        camera_catalog.c.lon.is_not(None),
+        camera_catalog.c.media == "hls",
+    ]
     if live_only:
         conditions.append(camera_catalog.c.status == "active")
     if sources:
@@ -179,11 +130,11 @@ async def list_worldcams(
     bbox: str | None = Query(None, description="minLon,minLat,maxLon,maxLat"),
     search: str | None = Query(None, max_length=120),
     live_only: bool = True,
-    sources: str | None = Query(None, description="comma-separated src filter, e.g. windy,caltrans"),
+    sources: str | None = Query(None, description="comma-separated src filter, e.g. caltrans,cars511"),
     limit: int = Query(8000, ge=1, le=30000),
     offset: int = Query(0, ge=0),
 ) -> Response:
-    """Merged catalog points for the globe cluster layer (popularity order)."""
+    """Live catalog points for the globe cluster layer (popularity order)."""
     conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only, sources=sources)
     etag = await _catalog_etag(session, conditions, request)
     if request.headers.get("if-none-match") == etag:
@@ -219,12 +170,7 @@ async def worldcam_clusters(
     live_only: bool = True,
     sources: str | None = Query(None, description="comma-separated src filter"),
 ) -> Response:
-    """Server-side cluster aggregation for the globe (~45 px bubble spacing).
-
-    Aggregates non-tracked cams into grid cells sized from the zoom level; a
-    cell with one cam stays an individual (clickable) point. Tracked cams are
-    never aggregated so they always render as their own white markers.
-    """
+    """Server-side cluster aggregation for the globe (~45 px bubble spacing)."""
     conditions, _ = _catalog_filters(bbox=bbox, search=search, live_only=live_only, sources=sources)
     etag = await _catalog_etag(session, conditions, request)
     if request.headers.get("if-none-match") == etag:
@@ -296,133 +242,20 @@ async def worldcam_clusters(
 
 @router.get("/stats")
 async def worldcams_stats(session: SessionDep) -> dict:
-    catalog_total = (await session.execute(select(func.count()).select_from(Worldcam))).scalar_one()
+    base = select(func.count()).select_from(PublicCamera).where(
+        PublicCamera.media_kind == "hls", PublicCamera.stream_url.is_not(None)
+    )
+    catalog_total = (await session.execute(base)).scalar_one()
     active_total = (
         await session.execute(
-            select(func.count()).select_from(Worldcam).where(Worldcam.status == "active")
+            base.where(PublicCamera.status == "online")
         )
     ).scalar_one()
     tracked_total = (
-        await session.execute(
-            select(func.count()).select_from(Worldcam).where(Worldcam.tracked.is_(True))
-        )
+        await session.execute(base.where(PublicCamera.tracked.is_(True)))
     ).scalar_one()
-    cells_done = (
-        await session.execute(
-            select(func.count()).select_from(WorldcamCell).where(WorldcamCell.status == "done")
-        )
-    ).scalar_one()
-    cells_pending = (
-        await session.execute(
-            select(func.count()).select_from(WorldcamCell).where(WorldcamCell.status == "pending")
-        )
-    ).scalar_one()
-    state = catalog_sync.state
     return {
-        "enabled": bool(settings.windy_api_key),
         "catalog_total": catalog_total,
         "active_total": active_total,
         "tracked_total": tracked_total,
-        "cells_done": cells_done,
-        "cells_pending": cells_pending,
-        "sync_running": state.running,
-        "last_sync_at": state.last_finished_at.isoformat() if state.last_finished_at else None,
-        "last_result": {
-            "requests_used": state.last_result.requests_used,
-            "cams_upserted": state.last_result.cams_upserted,
-            "aborted": state.last_result.aborted,
-        },
     }
-
-
-@router.post("/sync")
-async def trigger_sync() -> dict:
-    """Kick one sweep cycle in the background."""
-    if not settings.windy_api_key:
-        raise HTTPException(status_code=409, detail="ORACULIS_WINDY_API_KEY is not configured")
-    if catalog_sync.state.running:
-        return {"started": False, "running": True}
-    import asyncio
-
-    asyncio.create_task(run_sync_job())
-    return {"started": True, "running": True}
-
-
-@router.get("/{webcam_id}")
-async def get_worldcam(webcam_id: int, session: SessionDep) -> dict[str, Any]:
-    cam = await session.get(Worldcam, webcam_id)
-    if cam is None:
-        raise HTTPException(status_code=404, detail="Webcam not found in catalog")
-    feature = _feature(cam, detailed=True)
-    feature["properties"]["player_url"] = cam.player_url
-    feature["properties"]["camera_id"] = str(cam.camera_id) if cam.camera_id else None
-    return feature
-
-
-@router.post("/{webcam_id}/track")
-async def track_worldcam(webcam_id: int, session: SessionDep) -> dict[str, Any]:
-    """Register a catalog cam as a `world` camera -> pipeline activates."""
-    cam = await session.get(Worldcam, webcam_id)
-    if cam is None:
-        raise HTTPException(status_code=404, detail="Webcam not found in catalog")
-    if cam.tracked and cam.camera_id:
-        existing = await session.get(Camera, cam.camera_id)
-        if existing is not None:
-            raise HTTPException(status_code=409, detail="Camera already tracked")
-    if not cam.preview_url:
-        raise HTTPException(status_code=409, detail="Webcam has no image source to track")
-
-    key = f"world-{webcam_id}"
-    existing_key = (
-        await session.execute(select(Camera).where(Camera.key == key))
-    ).scalar_one_or_none()
-    if existing_key is not None:  # tracked before the tracked flag existed
-        cam.tracked, cam.camera_id = True, existing_key.id
-        await session.commit()
-        raise HTTPException(status_code=409, detail="Camera already tracked")
-
-    camera = Camera(
-        key=key,
-        name=cam.title[:255],
-        source=cam.preview_url,
-        location_name=", ".join(x for x in [cam.city, cam.country] if x) or None,
-        lat=cam.lat,
-        lon=cam.lon,
-        **WORLD_TRACK_DEFAULTS,
-    )
-    session.add(camera)
-    await ensure_camera_source(session, camera)
-    await session.flush()
-    cam.tracked, cam.camera_id = True, camera.id
-    await session.commit()
-    await session.refresh(camera)
-
-    await camera_manager.start_camera(camera)
-    await mediamtx.register_path(camera)
-    logger.info("World cam tracked: %s -> camera %s", webcam_id, camera.key)
-
-    from app.schemas.camera import CameraOut
-
-    item = CameraOut.model_validate(camera)
-    item.running = camera.id in camera_manager.running_ids()
-    return {"tracked": True, "webcam_id": webcam_id, "camera": item.model_dump(mode="json")}
-
-
-@router.delete("/{webcam_id}/track")
-async def untrack_worldcam(webcam_id: int, session: SessionDep) -> dict:
-    cam = await session.get(Worldcam, webcam_id)
-    if cam is None or not cam.tracked or cam.camera_id is None:
-        raise HTTPException(status_code=404, detail="Webcam is not tracked")
-    camera = await session.get(Camera, cam.camera_id)
-    if camera is not None:
-        await camera_manager.stop_camera(camera.id)
-        await mediamtx.delete_path(camera)
-        source = (
-            await session.execute(select(Source).where(Source.key == f"cam:{camera.key}"))
-        ).scalar_one_or_none()
-        if source is not None:
-            await session.delete(source)
-        await session.delete(camera)
-    cam.tracked, cam.camera_id = False, None
-    await session.commit()
-    return {"tracked": False, "webcam_id": webcam_id}

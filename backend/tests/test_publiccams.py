@@ -1,4 +1,4 @@
-"""Public camera catalog tests: adapters, dedupe, probing, merged globe.
+"""Public camera catalog tests: adapters, live-only ingest, probing, live globe.
 
 All upstream HTTP is stubbed via httpx.MockTransport — no network calls.
 """
@@ -15,8 +15,6 @@ from app.db.session import SessionLocal
 from app.main import app
 from app.models.camera import Camera
 from app.models.public_camera import CameraSource, PublicCamera
-from app.models.worldcam import Worldcam
-from app.modules.publiccams import base as pc_base
 from app.modules.publiccams import run_probe_cycle, run_source_sync
 
 CALTRANS_RECORD = {
@@ -61,12 +59,6 @@ CARS_FEATURE = {
     },
 }
 
-# A windy cam parked next to the CARS camera for the cross-catalog alias test.
-WINDY_TWIN = dict(webcam_id=999001, title="Aurora pole", city="Aurora", country="United States",
-                  lat=39.74221, lon=-104.8258, status="active", view_count=5, tracked=False)
-
-PNG_BYTES = b"\xff\xd8\xff" + b"x" * 512  # JPEG magic + padding
-
 
 def _caltrans_transport():
     def handler(request: httpx.Request) -> httpx.Response:
@@ -83,8 +75,6 @@ def _cars_transport():
             state = str(request.url).split("api-511x-")[1].split(".")[0]
             payload = {"features": [CARS_FEATURE]} if state == "co" else {"features": []}
             return httpx.Response(200, json=payload)
-        if "flv.png" in str(request.url):
-            return httpx.Response(200, content=PNG_BYTES, headers={"content-type": "image/png"})
         return httpx.Response(404)
 
     return httpx.MockTransport(handler)
@@ -103,7 +93,6 @@ def _clean_publiccams(_app_ctx):
             await session.execute(delete(Camera).where(Camera.key.like("public-%")))
             await session.execute(delete(PublicCamera))
             await session.execute(delete(CameraSource))
-            await session.execute(delete(Worldcam).where(Worldcam.webcam_id == WINDY_TWIN["webcam_id"]))
             await session.commit()
 
     asyncio.run(clear())
@@ -137,62 +126,25 @@ def test_cars_normalization() -> None:
     assert row["in_service"] is True
 
 
-DIGITRAFFIC_STATION = {
-    "type": "Feature",
-    "id": "C01503",
-    "geometry": {"type": "Point", "coordinates": [23.99616, 60.05374, 0.0]},
-    "properties": {
-        "id": "C01503",
-        "name": "kt51_Inkoo",
-        "collectionStatus": "GATHERING",
-        "presets": [
-            {"id": "C0150301", "inCollection": True},
-            {"id": "C0150302", "inCollection": True},
-            {"id": "C0150309", "inCollection": False},
-        ],
-    },
-}
-
-
-def test_digitraffic_normalization() -> None:
-    from app.modules.publiccams.digitraffic import _normalize_station
-
-    rows = _normalize_station(DIGITRAFFIC_STATION)
-    assert len(rows) == 2  # the out-of-collection preset is skipped
-    first = rows[0]
-    assert first["native_id"] == "C0150301"
-    assert first["still_url"] == "https://weathercam.digitraffic.fi/C0150301.jpg"
-    assert first["media_kind"] == "snapshot"
-    assert first["attribution"].startswith("Fintraffic")
-    assert first["lat"] == pytest.approx(60.05374)
-
-
 def test_keyed_sources_disabled_without_credentials(monkeypatch) -> None:
     from app.core.config import settings
     from app.modules.publiccams import get_source
 
-    monkeypatch.setattr(settings, "tfl_app_key", "")
     monkeypatch.setattr(settings, "wsdot_access_code", "")
     monkeypatch.setattr(settings, "tdx_client_id", "")
     monkeypatch.setattr(settings, "tdx_client_secret", "")
-    # Registry enabled-flags are set from settings at import time — reload specs.
-    for spec_key in ("tfl", "wsdot", "tdx"):
+    assert get_source("tfl") is None
+    assert get_source("digitraffic") is None
+    for spec_key in ("wsdot", "tdx"):
         assert get_source(spec_key).enabled is False
 
-    result = asyncio.run(run_source_sync("tfl"))
+    result = asyncio.run(run_source_sync("wsdot"))
     assert result["ok"] is False
     assert "disabled" in result["error"]
 
 
 @pytest.mark.usefixtures("_clean_publiccams")
-def test_sync_dedupe_and_alias() -> None:
-    async def seed_windy():
-        async with SessionLocal() as session:
-            session.add(Worldcam(**WINDY_TWIN))
-            await session.commit()
-
-    asyncio.run(seed_windy())
-
+def test_sync_live_rows_and_stats() -> None:
     caltrans_result = asyncio.run(run_source_sync("caltrans", transport=_caltrans_transport()))
     assert caltrans_result["ok"] and caltrans_result["stored"] == 1
     cars_result = asyncio.run(run_source_sync("cars511", transport=_cars_transport()))
@@ -201,12 +153,8 @@ def test_sync_dedupe_and_alias() -> None:
     async def verify():
         async with SessionLocal() as session:
             rows = (await session.execute(select(PublicCamera))).scalars().all()
-            # Caltrans (LA) and CARS (Denver) are distinct poles; the CARS cam
-            # sits next to the Windy twin -> alias recorded, nothing hidden.
             assert len(rows) == 2
-            by_source = {row.source: row for row in rows}
-            cars_row = by_source["cars511"]
-            assert any(a["source"] == "windy" for a in (cars_row.aliases or []))
+            assert all(r.media_kind == "hls" and r.stream_url for r in rows)
             stats = {
                 row.key: row
                 for row in (await session.execute(select(CameraSource))).scalars().all()
@@ -217,6 +165,45 @@ def test_sync_dedupe_and_alias() -> None:
             assert stats["cars511"].live_count == 1
 
     asyncio.run(verify())
+
+
+@pytest.mark.usefixtures("_clean_publiccams")
+def test_snapshot_rows_skipped_by_live_only_ingest() -> None:
+    async def seed():
+        async with SessionLocal() as session:
+            session.add(
+                PublicCamera(
+                    canonical_id="tfl:snap-1",
+                    source="tfl",
+                    native_id="snap-1",
+                    title="Snapshot only cam",
+                    lat=51.5,
+                    lon=-0.1,
+                    media_kind="snapshot",
+                    still_url="https://example.invalid/still.jpg",
+                    stream_url=None,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(seed())
+
+    async def verify():
+        async with SessionLocal() as session:
+            row = (
+                await session.execute(
+                    select(PublicCamera).where(PublicCamera.canonical_id == "tfl:snap-1")
+                )
+            ).scalar_one()
+            assert row.media_kind == "snapshot"
+
+    asyncio.run(verify())
+
+    # Snapshot-only rows are never exposed on the live globe.
+    with TestClient(app) as client:
+        globe = client.get("/api/v1/worldcams").json()
+        cids = {f["properties"]["cid"] for f in globe["features"]}
+        assert "tfl:snap-1" not in cids
 
 
 @pytest.mark.usefixtures("_clean_publiccams")
@@ -257,8 +244,12 @@ def test_probe_marks_online_and_offline() -> None:
     asyncio.run(run_source_sync("caltrans", transport=httpx.MockTransport(transport)))
 
     def flaky(request: httpx.Request) -> httpx.Response:
-        if "x.jpg" in str(request.url):
-            return httpx.Response(200, content=PNG_BYTES, headers={"content-type": "image/jpeg"})
+        if "playlist.m3u8" in str(request.url):
+            return httpx.Response(
+                200,
+                content=b"#EXTM3U\n#EXT-X-VERSION:3\n",
+                headers={"content-type": "application/vnd.apple.mpegurl"},
+            )
         return httpx.Response(500)
 
     result = asyncio.run(run_probe_cycle(batch=50, transport=httpx.MockTransport(flaky)))
@@ -275,20 +266,20 @@ def test_probe_marks_online_and_offline() -> None:
 
 
 @pytest.mark.usefixtures("_clean_publiccams")
-def test_publiccam_api_and_merged_globe() -> None:
-    async def seed_windy():
-        async with SessionLocal() as session:
-            session.add(Worldcam(**WINDY_TWIN))
-            await session.commit()
-
-    asyncio.run(seed_windy())
-
+def test_publiccam_api_live_globe_and_track(monkeypatch) -> None:
     def transport(request: httpx.Request) -> httpx.Response:
         if "cctvStatusD03" in str(request.url):
             return httpx.Response(200, json={"data": [CALTRANS_RECORD]})
         return httpx.Response(404)
 
     asyncio.run(run_source_sync("caltrans", transport=httpx.MockTransport(transport)))
+
+    async def _noop_start(_camera):
+        return None
+
+    from app.api.v1 import publiccams as publiccams_api
+
+    monkeypatch.setattr(publiccams_api.camera_manager, "start_camera", _noop_start)
 
     with TestClient(app) as client:
         sources = client.get("/api/v1/publiccams/sources").json()
@@ -298,11 +289,14 @@ def test_publiccam_api_and_merged_globe() -> None:
         props = detail["properties"]
         assert props["src"] == "caltrans" and props["mk"] == "hls"
         assert props["at"] == "Caltrans CCTV"
+        assert props["stream"].endswith(".m3u8")
+        assert "t" not in props and "pr" not in props and "p" not in props
 
-        # Merged globe: /worldcams serves the view (windy + public)
+        # Live globe: /worldcams serves the live catalog view.
         globe = client.get("/api/v1/worldcams", params={"live_only": "false"}).json()
         srcs = {f["properties"]["src"] for f in globe["features"]}
-        assert "windy" in srcs and "caltrans" in srcs
+        assert "caltrans" in srcs
+        assert all(f["properties"]["mk"] == "hls" for f in globe["features"])
         public_feature = next(
             f for f in globe["features"] if f["properties"]["src"] == "caltrans"
         )
@@ -311,6 +305,52 @@ def test_publiccam_api_and_merged_globe() -> None:
         clusters = client.get("/api/v1/worldcams/clusters", params={"live_only": "false"}).json()
         assert "features" in clusters
 
-        # Track the snapshot-reachable cam (hls cam -> rejected: stills only)
-        blocked = client.post("/api/v1/publiccams/caltrans:d3-1069/track")
-        assert blocked.status_code == 409
+        # Track a live HLS cam -> succeeds and never exposes the configured source.
+        tracked = client.post("/api/v1/publiccams/caltrans:d3-1069/track")
+        assert tracked.status_code == 200, tracked.text
+        camera = tracked.json()["camera"]
+        assert "source" not in camera
+        assert tracked.json()["canonical"] == "caltrans:d3-1069"
+
+        # Untrack cleans up the camera.
+        untracked = client.delete("/api/v1/publiccams/caltrans:d3-1069/track")
+        assert untracked.status_code == 200
+        assert untracked.json()["tracked"] is False
+
+
+@pytest.mark.usefixtures("_clean_publiccams")
+def test_track_rejects_snapshot_only_cam() -> None:
+    async def seed():
+        async with SessionLocal() as session:
+            session.add(
+                PublicCamera(
+                    canonical_id="tfl:snap-2",
+                    source="tfl",
+                    native_id="snap-2",
+                    title="Snapshot only cam",
+                    lat=51.5,
+                    lon=-0.1,
+                    media_kind="snapshot",
+                    still_url="https://example.invalid/still.jpg",
+                    stream_url=None,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(seed())
+
+    with TestClient(app) as client:
+        # Snapshot-only rows are pruned at startup and cannot be tracked.
+        blocked = client.post("/api/v1/publiccams/tfl:snap-2/track")
+        assert blocked.status_code == 404
+
+        async def gone():
+            async with SessionLocal() as session:
+                row = (
+                    await session.execute(
+                        select(PublicCamera).where(PublicCamera.canonical_id == "tfl:snap-2")
+                    )
+                ).scalar_one_or_none()
+                assert row is None
+
+        asyncio.run(gone())

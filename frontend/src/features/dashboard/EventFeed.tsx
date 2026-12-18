@@ -1,6 +1,3 @@
-import { useMutation } from '@tanstack/react-query'
-
-import { api } from '../../lib/api'
 import { eventTypeLabel, severityColor } from '../../lib/constants'
 import { selectDisplayedEvents, useEventsStore } from '../../stores/events'
 
@@ -17,9 +14,6 @@ export function EventFeed() {
   const connected = useEventsStore((s) => s.connected)
   const snapshotLoaded = useEventsStore((s) => s.snapshotLoaded)
   const replaying = useEventsStore((s) => s.timelineWindow !== null)
-  const bookmark = useMutation({
-    mutationFn: (eventId: string) => api.bookmarkEvent(eventId),
-  })
 
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-800 bg-[#1b1b1b]">
@@ -84,13 +78,6 @@ export function EventFeed() {
                   </div>
                 )}
               </div>
-              <button
-                title="Bookmark this event (#119)"
-                onClick={() => bookmark.mutate(event.id)}
-                className="self-start rounded px-1 text-sm text-slate-600 hover:text-slate-200"
-              >
-                {bookmark.isSuccess && bookmark.variables === event.id ? '★' : '☆'}
-              </button>
             </li>
           ))}
         </ul>

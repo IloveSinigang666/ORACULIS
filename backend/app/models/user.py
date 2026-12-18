@@ -3,7 +3,6 @@
 Phase 6 adds roles (admin/analyst/viewer), audit logging, and encryption.
 """
 
-import uuid
 
 from fastapi_users.db import SQLAlchemyBaseUserTableUUID
 from sqlalchemy import String

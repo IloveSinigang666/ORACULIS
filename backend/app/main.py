@@ -1,7 +1,6 @@
 """ORACULIS — FastAPI application entry point."""
 
 import logging
-import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -12,7 +11,6 @@ from app.api.v1.router import api_router
 from app.auth.router import build_auth_routers
 from app.core.config import settings
 from app.core.logging import setup_logging
-from app.core.metrics import metrics
 from app.db.bootstrap import run_startup_seeds
 from app.db.session import engine
 from app.modules.vision.manager import camera_manager
@@ -30,8 +28,8 @@ async def lifespan(app: FastAPI):
 
     # Dev convenience: create tables + FTS5 triggers. Use Alembic for real migrations.
     if settings.auto_create_tables:
-        from app.db.base import Base
         import app.models  # noqa: F401
+        from app.db.base import Base
 
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
@@ -72,7 +70,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="ORACULIS API",
     version=settings.version,
-    description="AI-Powered Visual & Geospatial Intelligence Platform",
+    description="Live visual intelligence dashboard",
     lifespan=lifespan,
 )
 
@@ -83,47 +81,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Large payloads (the 60k+ cam GeoJSON, exports) compress ~85-90% on the wire.
+# Large payloads (camera catalog GeoJSON) compress ~85-90% on the wire.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
-
-
-# API request monitoring (#159): process-local aggregates, no dependencies.
-@app.middleware("http")
-async def metrics_middleware(request, call_next):
-    started = time.perf_counter()
-    response = await call_next(request)
-    metrics.record(
-        request.method,
-        request.url.path,
-        response.status_code,
-        (time.perf_counter() - started) * 1000,
-    )
-    return response
-
-
-# Audit logging middleware (#137): records every API request (best-effort).
-@app.middleware("http")
-async def audit_middleware(request, call_next):
-    response = await call_next(request)
-    try:
-        from app.db.session import SessionLocal
-        from app.models.cyber import AuditLog
-
-        path = request.url.path
-        if path.startswith(("/api/", "/auth")):
-            async with SessionLocal() as session:
-                session.add(
-                    AuditLog(
-                        method=request.method,
-                        path=path[:255],
-                        status_code=response.status_code,
-                        ip=(request.client.host if request.client else None),
-                    )
-                )
-                await session.commit()
-    except Exception:  # noqa: BLE001
-        pass  # audit must never break the request
-    return response
 
 app.include_router(api_router, prefix="/api/v1")
 

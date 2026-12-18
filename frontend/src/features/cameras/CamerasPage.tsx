@@ -20,7 +20,7 @@ export function CamerasPage() {
         <div>
           <h1 className="text-lg font-semibold text-slate-100">Camera Management</h1>
           <p className="text-xs text-slate-500">
-            Authorized sources only · live MJPEG · motion + YOLO11 detection · privacy masking
+            Live streams only · continuous MJPEG / WebRTC · motion + YOLO11 detection · privacy masking
           </p>
         </div>
         <button
@@ -49,9 +49,9 @@ export function CamerasPage() {
           <div className="mt-16 text-center">
             <p className="text-sm text-slate-400">No cameras registered yet.</p>
             <p className="mx-auto mt-2 max-w-md text-xs text-slate-600">
-              Add a <strong>public world camera</strong> (public RTSP/HTTP stream URL) or a video
-              file. ORACULIS never accesses personal capture hardware — no webcams. Motion
-              detection, YOLO11 detection, and privacy masking are configured per camera.
+              Track a live public camera from <strong>World Cams</strong>, or add an authorized
+              live HLS/RTSP stream URL below. The configured source is stored server-side and never
+              shown in API responses; ORACULIS never accesses personal capture hardware.
             </p>
           </div>
         )}
@@ -69,15 +69,15 @@ export function CamerasPage() {
 function CameraForm({ onCreated }: { onCreated: () => void }) {
   const [form, setForm] = useState<CameraCreatePayload>({
     name: '',
-    camera_type: 'webcam',
-    source: '0',
+    camera_type: 'world',
+    source: '',
     lat: null,
     lon: null,
     motion_enabled: true,
     detect_enabled: true,
     motion_cooldown_sec: 60,
     detection_interval_sec: 15,
-    target_fps: 10,
+    target_fps: 4,
   })
   const [error, setError] = useState<string | null>(null)
 
@@ -103,19 +103,20 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
       <Field label="Type">
         <select
           value={form.camera_type}
-          onChange={(e) => set('camera_type', e.target.value)}
+          onChange={(e) => set('camera_type', e.target.value as CameraCreatePayload['camera_type'])}
           className="input"
         >
-          <option value="world">world (public feed)</option>
-          <option value="rtsp">rtsp</option>
-          <option value="file">file</option>
+          <option value="world">world (public live stream / HLS)</option>
+          <option value="rtsp">rtsp (live stream)</option>
         </select>
       </Field>
-      <Field label="Source (public stream URL / path)">
+      <Field label="Source — live stream URL (write-only, never shown)">
         <input
+          type="password"
           value={form.source}
           onChange={(e) => set('source', e.target.value)}
-          placeholder="rtsp://... or https://..."
+          placeholder="https://.../playlist.m3u8 or rtsp://..."
+          autoComplete="off"
           className="input"
         />
       </Field>
@@ -178,6 +179,10 @@ function CameraForm({ onCreated }: { onCreated: () => void }) {
             setError(null)
             if (!form.name.trim()) {
               setError('Name is required')
+              return
+            }
+            if (!form.source.trim()) {
+              setError('Live stream URL is required')
               return
             }
             create.mutate()

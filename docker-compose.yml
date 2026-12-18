@@ -45,17 +45,6 @@ services:
       - ./infra/mediamtx.yml:/mediamtx.yml
     restart: unless-stopped
 
-  # Optional: local LLM runtime (Phase 3 — AI Engine)
-  ollama:
-    image: ollama/ollama:latest
-    container_name: oraculis-ollama
-    profiles: ["ai"]
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama:/root/.ollama
-    restart: unless-stopped
-
   # Optional: spatial database upgrade path (deferred — see ADR-002)
   postgres:
     image: postgis/postgis:16-3.4
@@ -73,5 +62,4 @@ services:
 
 volumes:
   oraculis-data:
-  ollama:
   pgdata:

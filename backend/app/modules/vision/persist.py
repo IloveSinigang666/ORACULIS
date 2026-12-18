@@ -12,7 +12,7 @@ from sqlalchemy import select
 from app.core.event_bus import bus
 from app.core.time import utcnow
 from app.db.session import SessionLocal
-from app.models import Alert, Camera, Event, Source
+from app.models import Camera, Event, Source
 from app.modules.alerting.rules import evaluate_event
 from app.modules.notify.dispatch import schedule_alert_dispatch
 from app.schemas.alert import AlertOut

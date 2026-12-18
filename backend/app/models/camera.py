@@ -9,14 +9,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.time import utcnow
 from app.db.base import Base
 
-# ORACULIS only supports public/world camera sources (public RTSP streams,
-# video files of public feeds). No personal-hardware (webcam) capture.
-CAMERA_TYPES = ("rtsp", "file", "world")
+# ORACULIS only supports live public/world camera streams (public HLS / RTSP).
+# No personal-hardware (webcam) capture and no recorded files.
+CAMERA_TYPES = ("rtsp", "world")
 CAMERA_STATUSES = ("online", "offline", "error", "stopped")
 
 
 class Camera(Base):
-    """An authorized camera source: local webcam, RTSP stream, or video file."""
+    """An authorized live camera source: RTSP or public HLS stream."""
 
     __tablename__ = "cameras"
 

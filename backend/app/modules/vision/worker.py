@@ -15,9 +15,7 @@ import logging
 import os
 import threading
 import time
-import urllib.request
 from collections import Counter, deque
-from pathlib import Path
 
 # Bound FFmpeg RTSP connects/reads (TCP transport, ~30s worst-case open interrupt).
 # Must be set before the first cv2.VideoCapture call.
@@ -26,7 +24,6 @@ os.environ.setdefault("OPENCV_FFMPEG_CAPTURE_OPTIONS", "rtsp_transport;tcp|timeo
 import cv2
 import numpy as np
 
-from app.core.config import settings
 from app.core.time import utcnow
 from app.models.camera import Camera
 from app.modules.vision.detector import DEFAULT_EVENT_CLASSES, YoloDetector
@@ -37,7 +34,6 @@ from app.modules.vision.tracker import IoUTracker
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_DIR = Path("data") / "snapshots"
 _RECONNECT_DELAY = 5.0
 _OFFLINE_AFTER_FAILURES = 2
 _INFERENCE_INTERVAL = 1.0  # seconds between YOLO runs
@@ -46,75 +42,6 @@ _RING_BUFFER_SECONDS = 30
 _OBSTRUCTION_CHECK_INTERVAL = 2.0
 _OBSTRUCTION_FREEZE_SECONDS = 20.0
 _OBSTRUCTION_DEDUP_BUCKET = 600
-_IMAGE_FETCH_TIMEOUT = 20.0
-_IMAGE_MAX_CONSECUTIVE_FAILURES = 4
-
-
-def _is_image_url(source: str) -> bool:
-    """True when a world-camera source is an HTTP still (polled) not a stream."""
-    lowered = (source or "").lower()
-    if not lowered.startswith(("http://", "https://")):
-        return False
-    if lowered.endswith((".jpg", ".jpeg", ".png", ".webp")):
-        return True
-    return "imgproxy" in lowered or "/preview/" in lowered or "/thumbnail/" in lowered
-
-
-class _ImagePollSource:
-    """Capture adapter for world-camera HTTP stills (Windy catalog cams).
-
-    Upstream refreshes the image every few minutes, so ``read()`` blocks until
-    a *new* image arrives (pipeline runs once per fresh still) or the liveness
-    window expires — then it hands back the cached frame so stats/streams stay
-    alive without re-running detection. Sustained fetch failures surface as
-    ``read()`` failures, which the worker loop turns into offline events.
-    """
-
-    def __init__(self, url: str, poll_seconds: float, stop_event: threading.Event) -> None:
-        self.url = url
-        self.poll = max(15.0, float(poll_seconds))
-        self._stop = stop_event
-        self._frame: np.ndarray | None = None
-        self._digest: str | None = None
-        self._failures = 0
-
-    def isOpened(self) -> bool:  # noqa: N802 - mirrors cv2.VideoCapture API
-        return True
-
-    def release(self) -> None:
-        pass
-
-    def _fetch(self) -> bytes | None:
-        request = urllib.request.Request(self.url, headers={"User-Agent": "ORACULIS/0.1"})
-        try:
-            with urllib.request.urlopen(request, timeout=_IMAGE_FETCH_TIMEOUT) as response:
-                return response.read()
-        except Exception:  # noqa: BLE001 - transient network errors are expected
-            return None
-
-    def read(self) -> tuple[bool, np.ndarray | None]:
-        deadline = time.time() + 2 * self.poll
-        while not self._stop.is_set():
-            jpeg = self._fetch()
-            if jpeg:
-                digest = hashlib.md5(jpeg).hexdigest()  # noqa: S324 - non-crypto
-                if digest != self._digest:
-                    frame = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
-                    if frame is not None:
-                        self._digest = digest
-                        self._frame = frame
-                        self._failures = 0
-                        return True, frame
-            else:
-                self._failures += 1
-                if self._failures >= _IMAGE_MAX_CONSECUTIVE_FAILURES:
-                    return False, None  # unreachable -> worker marks offline
-
-            if self._digest is not None and time.time() >= deadline:
-                return True, self._frame  # healthy but upstream not refreshed yet
-            if self._stop.wait(self.poll):
-                return False, None
-        return False, None
 
 
 class CameraWorker:
@@ -188,7 +115,6 @@ class CameraWorker:
 
     def _thread_main(self) -> None:
         camera = self.camera
-        image_source = camera.camera_type == "world" and _is_image_url(camera.source_ref)
         detector = YoloDetector.instance() if camera.detect_enabled else None
         tracker = IoUTracker()
         motion = MotionDetector() if camera.motion_enabled else None
@@ -234,9 +160,6 @@ class CameraWorker:
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     consecutive_failures += 1
-                    if camera.camera_type == "file":
-                        cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                        continue
                     cap.release()
                     cap = None
                     continue
@@ -267,15 +190,9 @@ class CameraWorker:
                 annotated = frame
 
                 # --- obstruction checks (#25) ---
-                # Image-poll world cams legitimately show identical stills for
-                # minutes, so the frozen-frame check only applies to streams.
-                if now - last_obstruction_check >= (
-                    max(_OBSTRUCTION_CHECK_INTERVAL, settings.worldcam_poll_seconds / 2)
-                    if image_source
-                    else _OBSTRUCTION_CHECK_INTERVAL
-                ):
+                if now - last_obstruction_check >= _OBSTRUCTION_CHECK_INTERVAL:
                     last_obstruction_check = now
-                    found = None if image_source else self._check_obstruction(
+                    found = self._check_obstruction(
                         frame, last_frame_hash, frozen_since, now
                     )
                     if found:
@@ -379,19 +296,15 @@ class CameraWorker:
     def _open_capture(self):
         camera = self.camera
         try:
-            # World cameras only: network streams, HTTP stills and files. No
-            # personal capture hardware is ever opened.
-            if camera.camera_type == "world" and _is_image_url(camera.source_ref):
-                return _ImagePollSource(camera.source_ref, settings.worldcam_poll_seconds, self._stop)
+            # Live streams only (RTSP / HLS). No files or personal capture hardware.
             cap = cv2.VideoCapture(camera.source_ref)
             if not cap.isOpened():
                 cap.release()
                 return None
-            if camera.camera_type != "file":
-                cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+            cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
             return cap
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("camera %s: open failed: %s", camera.key, exc)
+        except Exception:  # noqa: BLE001
+            logger.warning("camera %s: open failed", camera.key)
             return None
 
     def _set_jpeg(self, frame: np.ndarray) -> None:
@@ -409,15 +322,6 @@ class CameraWorker:
                 frame, label, (x1, max(12, y1 - 6)),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (80, 220, 100), 1, cv2.LINE_AA,
             )
-
-    def _save_snapshot(self, frame: np.ndarray, tag: str) -> None:
-        try:
-            directory = SNAPSHOT_DIR / self.camera.key
-            directory.mkdir(parents=True, exist_ok=True)
-            path = directory / f"{tag}.jpg"
-            cv2.imwrite(str(path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
-        except Exception:  # noqa: BLE001
-            logger.exception("camera %s: snapshot save failed", self.camera.key)
 
     # ------------------------------------------------------------ recording
 
@@ -465,7 +369,6 @@ class CameraWorker:
     def _emit_motion(self, ratio: float, frame: np.ndarray) -> None:
         camera = self.camera
         bucket = int(time.time() // max(camera.motion_cooldown_sec, 1))
-        self._save_snapshot(frame, "motion")
         self._maybe_record("motion")
         self._submit_event(
             {
@@ -474,7 +377,7 @@ class CameraWorker:
                     "minor",
                     f"{camera.name}: motion detected",
                     f"Foreground coverage {ratio * 100:.1f}% (threshold "
-                    f"{4.0:.0f}%). Snapshot saved.",
+                    f"{4.0:.0f}%).",
                 ),
                 "dedup_key": f"motion:{camera.key}:{bucket}",
                 "raw": {"camera_id": str(camera.id), "motion_ratio": round(ratio, 4)},
@@ -487,7 +390,6 @@ class CameraWorker:
         bucket = int(time.time() // interval)
         summary = ", ".join(f"{name} x{count}" for name, count in sorted(counts.items()))
         sample = [d.to_dict() for d in detections][:20]
-        self._save_snapshot(frame, "detection")
         self._maybe_record("detection")
         self._submit_event(
             {
@@ -495,7 +397,7 @@ class CameraWorker:
                     "object_detection",
                     "info",
                     f"{camera.name}: {sum(counts.values())} objects detected",
-                    f"Tracked objects: {summary}. Snapshot saved.",
+                    f"Tracked objects: {summary}.",
                 ),
                 "dedup_key": f"det:{camera.key}:{bucket}",
                 "raw": {

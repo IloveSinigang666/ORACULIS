@@ -1,4 +1,8 @@
-"""Camera Management API (Module 3, features #27-#42 subset for Phase 2)."""
+"""Camera Management API (live streams only: RTSP / HLS).
+
+The configured ``source`` is write-only: it is accepted on create/update but
+never returned by any read endpoint.
+"""
 
 import asyncio
 import logging
@@ -7,14 +11,11 @@ import uuid as uuid_module
 from pathlib import Path
 from uuid import UUID
 
-import cv2
-import numpy as np
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse, Response
+from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 
 from app.api.deps import SessionDep
-from app.core.config import settings
 from app.models import Camera, Source
 from app.models.report import Recording
 from app.modules.vision import mediamtx
@@ -25,18 +26,6 @@ from app.schemas.camera import CameraCreate, CameraOut, CameraUpdate, RecordingO
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/cameras", tags=["cameras"])
-
-_PLACEHOLDER_JPEG: bytes | None = None
-
-
-def _placeholder_jpeg() -> bytes:
-    """Tiny gray JPEG shown before the first frame arrives (cached)."""
-    global _PLACEHOLDER_JPEG
-    if _PLACEHOLDER_JPEG is None:
-        frame = np.full((270, 480, 3), 30, dtype=np.uint8)
-        ok, buf = cv2.imencode(".jpg", frame)
-        _PLACEHOLDER_JPEG = buf.tobytes() if ok else b""
-    return _PLACEHOLDER_JPEG
 
 
 def _slugify(name: str) -> str:
@@ -177,7 +166,7 @@ async def camera_status(camera_id: UUID, session: SessionDep) -> dict:
 @router.post("/{camera_id}/record")
 async def record_now(camera_id: UUID, session: SessionDep, seconds: int = 10) -> dict:
     """Trigger a manual clip (#36)."""
-    camera = await _get_camera_or_404(session, camera_id)
+    await _get_camera_or_404(session, camera_id)
     worker = camera_manager.get_worker(camera_id)
     if worker is None or not worker.running:
         raise HTTPException(status_code=409, detail="Camera is not running")
@@ -226,38 +215,32 @@ async def download_recording(camera_id: UUID, recording_id: UUID, session: Sessi
     )
 
 
-@router.get("/{camera_id}/snapshot.jpg")
-async def camera_snapshot(camera_id: UUID, session: SessionDep) -> Response:
-    await _get_camera_or_404(session, camera_id)
-    worker = camera_manager.get_worker(camera_id)
-    if worker is None or not worker.running:
-        raise HTTPException(status_code=409, detail="Camera is not running")
-    jpeg = worker.current_jpeg()
-    if jpeg is None:
-        raise HTTPException(status_code=503, detail="No frame captured yet")
-    return Response(content=jpeg, media_type="image/jpeg")
-
-
 @router.get("/{camera_id}/stream.mjpg")
 async def camera_stream(camera_id: UUID, session: SessionDep) -> StreamingResponse:
-    """MJPEG live stream (annotated frames) — usable directly in <img> tags."""
+    """Continuous MJPEG live stream (annotated frames) — usable directly in <img> tags.
+
+    Only real frames are emitted; before the first frame the endpoint answers
+    503 so clients reconnect instead of showing a static placeholder image.
+    """
     await _get_camera_or_404(session, camera_id)
     worker = camera_manager.get_worker(camera_id)
     if worker is None or not worker.running:
         raise HTTPException(status_code=409, detail="Camera is not running")
+    if worker.current_jpeg() is None:
+        raise HTTPException(status_code=503, detail="No live frame captured yet")
 
     async def generator():
         boundary = b"--frame\r\n"
-        placeholder = _placeholder_jpeg()
         while True:
-            jpeg = worker.current_jpeg() or placeholder
-            yield (
-                boundary
-                + b"Content-Type: image/jpeg\r\n"
-                + b"Content-Length: " + str(len(jpeg)).encode() + b"\r\n\r\n"
-                + jpeg
-                + b"\r\n"
-            )
+            jpeg = worker.current_jpeg()
+            if jpeg is not None:
+                yield (
+                    boundary
+                    + b"Content-Type: image/jpeg\r\n"
+                    + b"Content-Length: " + str(len(jpeg)).encode() + b"\r\n\r\n"
+                    + jpeg
+                    + b"\r\n"
+                )
             await asyncio.sleep(0.1)  # ~10 fps
 
     return StreamingResponse(

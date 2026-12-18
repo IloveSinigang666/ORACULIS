@@ -4,7 +4,7 @@ import maplibregl from 'maplibre-gl'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import 'maplibre-gl/dist/maplibre-gl.css'
 
-import { api, type WorldcamFeature, type WorldcamStats } from '../../lib/api'
+import { api, type WorldcamFeature } from '../../lib/api'
 import { apiUrl } from '../../lib/apiUrl'
 
 const DEMO_TILES_STYLE = 'https://demotiles.maplibre.org/style.json'
@@ -238,12 +238,6 @@ export function WorldCamsPage() {
 
   const queryClient = useQueryClient()
 
-  const { data: stats, refetch: refetchStats } = useQuery({
-    queryKey: ['worldcam-stats'],
-    queryFn: api.worldcamStats,
-    refetchInterval: (query) => (query.state.data?.sync_running ? 5_000 : 30_000),
-  })
-
   const [geoData, setGeoData] = useState<GeoJSON.FeatureCollection<GeoJSON.Point>>(emptyFC)
   const [serverData, setServerData] = useState<GeoJSON.FeatureCollection<GeoJSON.Point>>(emptyFC)
   const [total, setTotal] = useState(0)
@@ -391,9 +385,9 @@ export function WorldCamsPage() {
         // Shift-click = multi-select for the camera wall (Track all).
         if (e.originalEvent instanceof MouseEvent && e.originalEvent.shiftKey) {
           setSelection((prev) => {
-            const exists = prev.some((f) => f.properties.id === props.id)
+            const exists = prev.some((f) => f.properties.cid === props.cid)
             return exists
-              ? prev.filter((f) => f.properties.id !== props.id)
+              ? prev.filter((f) => f.properties.cid !== props.cid)
               : [...prev, cast]
           })
           return
@@ -476,11 +470,10 @@ export function WorldCamsPage() {
 
   const invalidateCameras = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['cameras'] })
-    void refetchStats()
     // Refresh the globe layer so tracked points flip to white immediately.
     const map = mapRef.current
     if (map && readyRef.current) void fetchData(map)
-  }, [queryClient, refetchStats, fetchData])
+  }, [queryClient, fetchData])
 
   // Latest fetchData for callbacks registered once at init (no stale closures).
   const fetchDataRef = useRef(fetchData)
@@ -494,7 +487,7 @@ export function WorldCamsPage() {
       for (let i = 0; i < cams.length; i++) {
         setTrackProgress({ done: i + 1, total: cams.length })
         try {
-          await api.trackWorldcam(cams[i].properties.id as number)
+          await api.trackPubliccam(cams[i].properties.cid)
           ok += 1
         } catch {
           failed += 1
@@ -543,8 +536,6 @@ export function WorldCamsPage() {
             {name}
           </button>
         ))}
-        <span className="h-4 w-px bg-slate-700" />
-        <SyncButton stats={stats} onDone={invalidateCameras} />
         <span className="h-4 w-px bg-slate-700" />
         <button
           onClick={() => setSourcesOpen((v) => !v)}
@@ -607,11 +598,6 @@ export function WorldCamsPage() {
             )}
           </>
         )}
-        {stats && (
-          <span className="ml-2 text-slate-500">
-            · catalog {stats.catalog_total.toLocaleString()} · tracked {stats.tracked_total}
-          </span>
-        )}
         {search && <span className="ml-2 text-amber-400">filtered: "{search}"</span>}
       </div>
 
@@ -627,28 +613,6 @@ export function WorldCamsPage() {
   )
 }
 
-function SyncButton({ stats, onDone }: { stats?: WorldcamStats; onDone: () => void }) {
-  const mutation = useMutation({
-    mutationFn: api.startWorldcamSync,
-    onSuccess: () => onDone(),
-  })
-  const running = stats?.sync_running ?? false
-  return (
-    <button
-      onClick={() => !running && mutation.mutate()}
-      disabled={running || (stats && !stats.enabled)}
-      className={`rounded px-2 py-0.5 text-[10px] ${
-        running ? 'bg-emerald-500/15 text-emerald-300' : 'text-slate-400 hover:text-slate-200'
-      } disabled:cursor-not-allowed`}
-      title={
-        stats?.last_sync_at ? `Last sweep: ${new Date(stats.last_sync_at).toUTCString()}` : 'Sweep catalog'
-      }
-    >
-      {running ? 'Syncing…' : 'Sync catalog'}
-    </button>
-  )
-}
-
 function CamPanel({
   feature,
   onClose,
@@ -659,53 +623,54 @@ function CamPanel({
   onTracked: () => void
 }) {
   const p = feature.properties
-  const isWindy = p.src === 'windy'
+  const queryClient = useQueryClient()
   const [tracking, setTracking] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Theater viewer mode (large overlay): live still / HLS / 24h recap / ORACULIS.
   const [viewer, setViewer] = useState<ViewerMode | null>(null)
 
-  // List features are slimmed for the 60k-point globe; pull the detail
-  // (thumbnail + preview + player URL) for the panel when it opens.
   const { data: detail } = useQuery({
-    queryKey: ['worldcam-detail', p.cid],
-    queryFn: () => (isWindy ? api.worldcam(p.id as number) : api.publiccamDetail(p.cid)),
-    staleTime: 5 * 60_000,
+    queryKey: ['publiccam-detail', p.cid],
+    queryFn: () => api.publiccamDetail(p.cid),
+    staleTime: 60_000,
   })
   const d = detail?.properties
-  const thumbnail = d?.t ?? p.t ?? null
-  const playerUrl = d?.p ?? p.p ?? null
+  const streamUrl = d?.stream ?? null
   const cameraId = d?.camera_id ?? null
-  const mediaKind = d?.mk ?? p.mk ?? 'still'
-  const canTrack = p.tr !== 1 && (isWindy || mediaKind === 'snapshot')
+  const tracked = (d?.tr ?? p.tr) === 1
+  const canTrack = !tracked && Boolean(streamUrl)
+
+  const refreshDetail = () => {
+    void queryClient.invalidateQueries({ queryKey: ['publiccam-detail', p.cid] })
+    onTracked()
+  }
 
   const track = useMutation({
-    mutationFn: () => (isWindy ? api.trackWorldcam(p.id as number) : api.trackPubliccam(p.cid)),
+    mutationFn: () => api.trackPubliccam(p.cid),
     onMutate: () => {
       setTracking(true)
       setError(null)
     },
-    onSuccess: () => onTracked(),
+    onSuccess: refreshDetail,
     onError: (e) => setError(e instanceof Error ? e.message : 'Track failed'),
     onSettled: () => setTracking(false),
   })
 
   const untrack = useMutation({
-    mutationFn: () =>
-      isWindy ? api.untrackWorldcam(p.id as number) : api.untrackPubliccam(p.cid),
-    onSuccess: () => onTracked(),
+    mutationFn: () => api.untrackPubliccam(p.cid),
+    onSuccess: refreshDetail,
   })
 
-  const tracked = p.tr === 1
   return (
     <div className="absolute right-3 top-3 w-72 overflow-hidden rounded-lg border border-slate-800 bg-[#1b1b1b]/95 shadow-xl">
-      {thumbnail ? (
-        <img src={thumbnail} alt={p.n} className="h-40 w-full bg-slate-900 object-cover" loading="lazy" />
-      ) : (
-        <div className="flex h-40 items-center justify-center bg-slate-900 text-xs text-slate-600">
-          no preview
-        </div>
-      )}
+      <div className="relative h-40 bg-black">
+        {streamUrl ? (
+          <HlsPlayer src={streamUrl} title={p.n} />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs text-slate-600">
+            loading live stream…
+          </div>
+        )}
+      </div>
       <div className="space-y-2 p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="text-sm font-semibold text-slate-100">{p.n}</div>
@@ -718,7 +683,9 @@ function CamPanel({
           <span className={`rounded px-1.5 py-0.5 ${p.s === 'active' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-400'}`}>
             {p.s ?? 'unknown'}
           </span>
-          {isWindy && <span className="text-slate-500">{p.v.toLocaleString()} views</span>}
+          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 font-bold tracking-widest text-sky-300">
+            LIVE VIDEO
+          </span>
           <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-400">{p.src}</span>
           {(d?.at || p.at) && (
             <span className="truncate text-slate-600" title={d?.at ?? p.at}>
@@ -745,34 +712,18 @@ function CamPanel({
             <button
               onClick={() => track.mutate()}
               disabled={tracking || !canTrack}
-              title={canTrack ? 'Run YOLO detection on this cam' : 'Snapshot cams only for now'}
-              className="flex-1 rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30"
+              title={canTrack ? 'Run YOLO detection on this live stream' : 'Waiting for live stream URL'}
+              className="flex-1 rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30 disabled:opacity-40"
             >
-              {tracking ? 'Tracking…' : canTrack ? 'Track this' : 'Snapshot only'}
+              {tracking ? 'Tracking…' : canTrack ? 'Track live cam' : 'Live only'}
             </button>
           )}
-          {mediaKind === 'hls' && (
+          {streamUrl && (
             <button
               onClick={() => setViewer('hls')}
               className="rounded bg-sky-500/20 px-2 py-1.5 text-xs font-medium text-sky-300 hover:bg-sky-500/30"
             >
               Live video
-            </button>
-          )}
-          {d?.pr && (
-            <button
-              onClick={() => setViewer('still')}
-              className="rounded bg-emerald-500/20 px-2 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/30"
-            >
-              Watch live
-            </button>
-          )}
-          {playerUrl && (
-            <button
-              onClick={() => setViewer('windy')}
-              className="rounded border border-slate-700 px-2 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              24h recap
             </button>
           )}
           {tracked && cameraId && (
@@ -784,20 +735,10 @@ function CamPanel({
             </button>
           )}
         </div>
-        {isWindy && playerUrl && (
-          <a
-            href={playerUrl.replace('/day', '')}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[10px] text-slate-600 hover:text-slate-400"
-          >
-            Open on Windy ↗
-          </a>
-        )}
         {tracked && (
           <div className="text-[10px] leading-relaxed text-slate-500">
-            Pipeline active: this cam now runs YOLO detection on the Cameras page and its events join
-            the intelligence feed.
+            Pipeline active: this cam runs continuous live motion + YOLO detection on the Cameras
+            page and its events join the intelligence feed.
           </div>
         )}
       </div>
@@ -871,13 +812,11 @@ function SourcesPanel() {
   )
 }
 
-type ViewerMode = 'still' | 'hls' | 'windy' | 'oraculis'
+type ViewerMode = 'hls' | 'oraculis'
 
 const VIEWER_MODES: { key: ViewerMode; label: string; badge: string; badgeClass: string }[] = [
   { key: 'hls', label: 'Live video', badge: 'LIVE VIDEO', badgeClass: 'text-sky-300' },
-  { key: 'still', label: 'Live still', badge: 'LIVE STILL · 60s', badgeClass: 'text-emerald-400' },
-  { key: 'windy', label: '24h recap', badge: '24H TIMELAPSE', badgeClass: 'text-amber-400' },
-  { key: 'oraculis', label: 'ORACULIS feed', badge: 'ORACULIS PIPELINE · 30s', badgeClass: 'text-violet-300' },
+  { key: 'oraculis', label: 'ORACULIS feed', badge: 'ORACULIS PIPELINE · LIVE', badgeClass: 'text-violet-300' },
 ]
 
 /** Native HLS playback (traffic-agency streams) via hls.js. */
@@ -904,9 +843,9 @@ function HlsPlayer({ src, title }: { src: string; title: string }) {
 }
 
 /**
- * Full-size theater viewer: large live media + real browser fullscreen
- * (button or `F` key; ESC closes when not fullscreen). Timed refresh keeps
- * the still feeds current.
+ * Full-size theater viewer: live HLS stream or continuous ORACULIS MJPEG
+ * pipeline feed, plus real browser fullscreen (button or `F` key; ESC closes
+ * when not fullscreen).
  */
 function CamViewer({
   feature,
@@ -918,29 +857,18 @@ function CamViewer({
   onClose: () => void
 }) {
   const p = feature.properties
-  const isWindy = p.src === 'windy'
   const [mode, setMode] = useState<ViewerMode>(initialMode)
-  const [tick, setTick] = useState(0)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
 
   const { data: detail } = useQuery({
-    queryKey: ['worldcam-detail', p.cid],
-    queryFn: () => (isWindy ? api.worldcam(p.id as number) : api.publiccamDetail(p.cid)),
-    staleTime: 5 * 60_000,
+    queryKey: ['publiccam-detail', p.cid],
+    queryFn: () => api.publiccamDetail(p.cid),
+    staleTime: 60_000,
   })
   const d = detail?.properties
-  const previewUrl = d?.pr ?? null
-  const playerUrl = d?.p ?? null
   const streamUrl = d?.stream ?? null
   const cameraId = d?.camera_id ?? null
-
-  const refreshSeconds = mode === 'oraculis' ? 30 : 60
-  useEffect(() => {
-    if (mode === 'windy' || mode === 'hls') return
-    const timer = setInterval(() => setTick((value) => value + 1), refreshSeconds * 1000)
-    return () => clearInterval(timer)
-  }, [mode, refreshSeconds])
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) {
@@ -965,7 +893,6 @@ function CamViewer({
     }
   }, [onClose, toggleFullscreen])
 
-  const cacheBust = (url: string) => (url.includes('?') ? `${url}&t=${tick}` : `${url}?t=${tick}`)
   const active = VIEWER_MODES.find((item) => item.key === mode) ?? VIEWER_MODES[0]
 
   return (
@@ -996,24 +923,14 @@ function CamViewer({
         <div ref={stageRef} className="relative flex h-[70vh] items-center justify-center bg-black">
           {mode === 'hls' && streamUrl ? (
             <HlsPlayer src={streamUrl} title={p.n} />
-          ) : mode === 'still' && previewUrl ? (
-            <img src={cacheBust(previewUrl)} alt={p.n} className="max-h-full max-w-full object-contain" />
-          ) : mode === 'windy' && playerUrl ? (
-            <iframe
-              src={playerUrl}
-              title={p.n}
-              className="h-full w-full border-0"
-              allowFullScreen
-              allow="fullscreen"
-            />
           ) : mode === 'oraculis' && cameraId ? (
             <img
-              src={apiUrl(`/api/v1/cameras/${cameraId}/snapshot.jpg?t=${tick}`)}
+              src={apiUrl(`/api/v1/cameras/${cameraId}/stream.mjpg`)}
               alt={p.n}
               className="max-h-full max-w-full object-contain"
             />
           ) : (
-            <div className="text-xs text-slate-600">Source unavailable for this mode.</div>
+            <div className="text-xs text-slate-600">Live stream unavailable.</div>
           )}
           <span
             className={`pointer-events-none absolute left-2 top-2 rounded bg-slate-950/80 px-2 py-0.5 text-[10px] font-bold tracking-widest ${active.badgeClass}`}
@@ -1025,10 +942,7 @@ function CamViewer({
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 px-4 py-2.5">
           {VIEWER_MODES.map((item) => {
             const disabled = item.key === 'oraculis' && !(p.tr === 1 && cameraId)
-            const unavailable =
-              (item.key === 'still' && !previewUrl) ||
-              (item.key === 'windy' && !playerUrl) ||
-              (item.key === 'hls' && !streamUrl)
+            const unavailable = item.key === 'hls' && !streamUrl
             return (
               <button
                 key={item.key}
@@ -1045,19 +959,7 @@ function CamViewer({
             )
           })}
           <span className="flex-1" />
-          {mode !== 'windy' && mode !== 'hls' && (
-            <span className="text-[10px] text-slate-600">auto-refresh {refreshSeconds}s · F = fullscreen</span>
-          )}
-          {playerUrl && (
-            <a
-              href={playerUrl.replace('/day', '')}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[10px] text-slate-600 hover:text-slate-400"
-            >
-              Open on Windy ↗
-            </a>
-          )}
+          <span className="text-[10px] text-slate-600">F = fullscreen</span>
         </div>
       </div>
     </div>

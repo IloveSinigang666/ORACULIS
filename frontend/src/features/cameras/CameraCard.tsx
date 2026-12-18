@@ -16,6 +16,39 @@ const STATUS_STYLES: Record<string, string> = {
   stopped: 'bg-slate-500/10 text-slate-400',
 }
 
+/** Continuous MJPEG live stream with automatic reconnect when it drops. */
+function LiveMjpeg({ cameraId, name }: { cameraId: string; name: string }) {
+  const [nonce, setNonce] = useState(0)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!failed) return
+    const timer = setTimeout(() => {
+      setFailed(false)
+      setNonce((n) => n + 1)
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [failed])
+
+  return (
+    <>
+      <img
+        key={nonce}
+        src={apiUrl(`/api/v1/cameras/${cameraId}/stream.mjpg?n=${nonce}`)}
+        alt={name}
+        className="h-full w-full object-contain"
+        onLoad={() => setFailed(false)}
+        onError={() => setFailed(true)}
+      />
+      {failed && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
+          stream unavailable — reconnecting…
+        </div>
+      )}
+    </>
+  )
+}
+
 /** Minimal WHEP player for MediaMTX WebRTC (sub-second live view). */
 function WhepPlayer({ url }: { url: string }) {
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -117,11 +150,7 @@ export function CameraCard({ camera }: Props) {
           playing === 'webrtc' && webrtcUrl ? (
             <WhepPlayer url={webrtcUrl} />
           ) : (
-            <img
-              src={apiUrl(`/api/v1/cameras/${camera.id}/stream.mjpg`)}
-              alt={camera.name}
-              className="h-full w-full object-contain"
-            />
+            <LiveMjpeg cameraId={camera.id} name={camera.name} />
           )
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-slate-600">
@@ -170,8 +199,8 @@ export function CameraCard({ camera }: Props) {
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold text-slate-200">{camera.name}</div>
-            <div className="truncate text-[11px] text-slate-500" title={camera.source}>
-              {camera.source}
+            <div className="truncate text-[11px] text-slate-500">
+              {camera.location_name || `${camera.camera_type} live stream`}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 text-[11px]">

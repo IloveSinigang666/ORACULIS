@@ -1,7 +1,7 @@
 [project]
 name = "oraculis"
 version = "0.1.0"
-description = "ORACULIS — AI-Powered Visual & Geospatial Intelligence Platform (backend)"
+description = "ORACULIS — live visual intelligence dashboard (backend)"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "ORACULIS contributors" }]
@@ -23,8 +23,7 @@ dependencies = [
     "opencv-python-headless>=4.10",
     "numpy>=1.26",
     "onnxruntime>=1.19",
-    # Phase 3: semantic search (AI engine)
-    "sqlite-vec>=0.1.6",
+    # Phase 3: semantic search (removed)
     # Phase 6: system monitoring
     "psutil>=6.0",
     # Fast JSON encoding for large catalog/GeoJSON payloads

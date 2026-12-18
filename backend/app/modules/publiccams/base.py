@@ -24,7 +24,7 @@ import logging
 import math
 import time
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Callable
 
 import httpx
 from sqlalchemy import case, func, select
@@ -32,7 +32,6 @@ from sqlalchemy import case, func, select
 from app.core.time import utcnow
 from app.db.session import SessionLocal
 from app.models.public_camera import CameraSource, PublicCamera
-from app.models.worldcam import Worldcam
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +76,7 @@ def _load_adapters() -> None:
     from app.modules.publiccams import (  # noqa: F401
         caltrans,
         cars511,
-        digitraffic,
         tdx,
-        tfl,
         wsdot,
     )
 
@@ -103,6 +100,9 @@ async def _dedupe_and_upsert(spec: SourceSpec, rows: list[dict]) -> tuple[int, i
         chunk = rows[chunk_start : chunk_start + _COMMIT_CHUNK]
         async with SessionLocal() as session:
             for row in chunk:
+                # Live video only: snapshot-only cams never enter the catalog.
+                if row.get("media_kind") != "hls" or not row.get("stream_url"):
+                    continue
                 lat, lon = row["lat"], row["lon"]
                 canonical = f"{spec.key}:{row['native_id']}"
                 existing = (
@@ -174,50 +174,6 @@ async def _dedupe_and_upsert(spec: SourceSpec, rows: list[dict]) -> tuple[int, i
     return stored, hidden
 
 
-async def _alias_against_windy(spec: SourceSpec, rows: list[dict]) -> int:
-    """Record windy:<id> aliases for public cams that share a pole (no hiding)."""
-    if not rows:
-        return 0
-    matched = 0
-    async with SessionLocal() as session:
-        for row in rows:
-            lat, lon = row["lat"], row["lon"]
-            dlat = DEDUPE_METRES / KM_PER_DEG_LAT
-            dlon = DEDUPE_METRES / (KM_PER_DEG_LAT * max(0.05, math.cos(math.radians(lat))))
-            twin = (
-                await session.execute(
-                    select(Worldcam)
-                    .where(
-                        Worldcam.lat.between(lat - dlat, lat + dlat),
-                        Worldcam.lon.between(lon - dlon, lon + dlon),
-                        Worldcam.tracked.is_(False),
-                    )
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            if twin is None:
-                continue
-            if _haversine_m(lat, lon, float(twin.lat), float(twin.lon)) > DEDUPE_METRES:
-                continue
-            canonical = f"{spec.key}:{row['native_id']}"
-            cam = (
-                await session.execute(
-                    select(PublicCamera).where(PublicCamera.canonical_id == canonical)
-                )
-            ).scalar_one_or_none()
-            if cam is None:
-                continue
-            aliases = list(cam.aliases or [])
-            entry = {"source": "windy", "id": twin.webcam_id, "dist_m": round(
-                _haversine_m(lat, lon, float(twin.lat), float(twin.lon)), 1)}
-            if entry not in aliases:
-                aliases.append(entry)
-                cam.aliases = aliases
-                matched += 1
-        await session.commit()
-    return matched
-
-
 # ----------------------------------------------------------------- sync cycle
 
 
@@ -256,14 +212,13 @@ async def _sync_locked(spec: SourceSpec, *, transport: httpx.AsyncBaseTransport 
     key = spec.key
     started = time.perf_counter()
     error: str | None = None
-    stored = hidden = windy_aliases = 0
+    stored = hidden = 0
     try:
         async with httpx.AsyncClient(
             timeout=60, headers={"User-Agent": "ORACULIS/0.1"}, transport=transport or spec.transport
         ) as client:
             rows = await spec.fetch(client)
         stored, hidden = await _dedupe_and_upsert(spec, rows)
-        windy_aliases = await _alias_against_windy(spec, rows)
     except Exception as exc:  # noqa: BLE001 - one source failing must not break others
         logger.warning("publiccam source %s sync failed: %s", key, exc)
         error = f"{type(exc).__name__}: {exc}"
@@ -296,15 +251,14 @@ async def _sync_locked(spec: SourceSpec, *, transport: httpx.AsyncBaseTransport 
         await session.commit()
 
     logger.info(
-        "publiccam source %s: +%d rows (%d dupes hidden, %d windy aliases) in %dms%s",
-        key, stored, hidden, windy_aliases, duration_ms, f" error={error}" if error else "",
+        "publiccam source %s: +%d live rows (%d dupes hidden) in %dms%s",
+        key, stored, hidden, duration_ms, f" error={error}" if error else "",
     )
     return {
         "ok": error is None,
         "source": key,
         "stored": stored,
         "duplicates_hidden": hidden,
-        "windy_aliases": windy_aliases,
         "duration_ms": duration_ms,
         "error": error,
     }
@@ -367,22 +321,20 @@ def schedule_sync_all() -> None:
 
 
 async def run_probe_cycle(batch: int = 150, *, transport: httpx.AsyncBaseTransport | None = None) -> dict:
-    """Re-check the least-recently-probed cameras: HEAD-ish GET on the still.
+    """Re-check the least-recently-probed live HLS streams.
 
-    A 200 (or an image-shaped response) marks the cam online; connection errors
-    mark it offline; success-but-stale-frame checks move cams to `stale`.
+    A 200 playlist response marks the cam online; failures mark it offline.
     """
     checked = online = offline = 0
     async with SessionLocal() as session:
         targets = (
             await session.execute(
                 select(PublicCamera)
-                .where(PublicCamera.still_url.is_not(None))
+                .where(PublicCamera.stream_url.is_not(None))
                 .order_by(PublicCamera.stream_checked_at.asc().nulls_first())
                 .limit(max(1, batch))
             )
         ).scalars().all()
-        ids = [cam.uid for cam in targets]
 
     for cam in targets:
         ok: bool | None = None
@@ -391,14 +343,10 @@ async def run_probe_cycle(batch: int = 150, *, transport: httpx.AsyncBaseTranspo
                 timeout=12, headers={"User-Agent": "ORACULIS/0.1"}, transport=transport,
                 follow_redirects=True,
             ) as client:
-                response = await client.get(cam.still_url)
-            ok = (
-                response.status_code == 200
-                and len(response.content) > 256
-                and (
-                    response.headers.get("content-type", "").startswith("image/")
-                    or response.content[:3] == b"\xff\xd8\xff"
-                )
+                response = await client.get(cam.stream_url)
+            ok = response.status_code == 200 and (
+                "mpegurl" in response.headers.get("content-type", "").lower()
+                or response.content.lstrip().startswith(b"#EXTM3U")
             )
         except Exception:  # noqa: BLE001 - unreachable upstream is a normal result
             ok = False

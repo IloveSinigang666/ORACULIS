@@ -3,16 +3,10 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useEventsStore } from '../../stores/events'
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', phase: null },
-  { to: '/worldcams', label: 'World Cams', phase: null },
-  { to: '/cameras', label: 'Cameras', phase: null },
-  { to: '/ai', label: 'AI Engine', phase: null },
-  { to: '/simulation', label: 'Simulation', phase: null },
-  { to: '/cyber', label: 'Cyber', phase: null },
-  { to: '/cases', label: 'Cases', phase: null },
-  { to: '/admin', label: 'Admin', phase: null },
-  { to: '/geoint', label: 'GEOINT', phase: null },
-  { to: '/alerts', label: 'Alerts', phase: null },
+  { to: '/', label: 'Dashboard' },
+  { to: '/worldcams', label: 'World Cams' },
+  { to: '/cameras', label: 'Cameras' },
+  { to: '/alerts', label: 'Alerts' },
 ]
 
 export function AppShell() {
@@ -49,11 +43,6 @@ export function AppShell() {
               }
             >
               <span>{item.label}</span>
-              {item.phase && (
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-500">
-                  P{item.phase}
-                </span>
-              )}
             </NavLink>
           ))}
         </nav>
@@ -67,7 +56,7 @@ export function AppShell() {
               {connected ? 'LIVE' : 'OFFLINE'}
             </span>
           </div>
-          <div className="mt-1 text-[10px] text-slate-600">Phase 1 · Foundation</div>
+          <div className="mt-1 text-[10px] text-slate-600">Live vision · public feeds</div>
         </div>
       </aside>
 
