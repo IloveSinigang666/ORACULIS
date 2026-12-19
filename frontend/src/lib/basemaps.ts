@@ -4,12 +4,15 @@ import type maplibregl from 'maplibre-gl'
  * Shared basemap styles for every map surface (dashboard MapPanel, WorldCams
  * globe, …).
  *
- * - "dark"      → CARTO Dark Matter: refined dark cartography (keyless raster)
- * - "light"     → CARTO Positron: clean light grey with labels
+ * - "dark"      → Esri Dark Gray Canvas: refined dark cartography (keyless)
+ * - "light"     → Esri Light Gray Canvas: clean light grey with labels
  * - "satellite" → Esri World Imagery, desaturated to the greyscale theme
  *
- * All keyless, external like the previous Esri canvas tiles; the map error
- * handler falls back to the MapLibre demo tiles when unreachable.
+ * All keyless Esri raster endpoints; the map error handler falls back to the
+ * MapLibre demo tiles when unreachable.
+ *
+ * (CARTO basemaps now return an "API KEY REQUIRED" image tile on
+ * basemaps.cartocdn.com, so they are not usable without a key.)
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,24 +20,33 @@ export type BasemapStyle = any
 
 export type BasemapName = 'dark' | 'light' | 'satellite'
 
-const CARTO_ATTRIBUTION = '© OpenStreetMap contributors © CARTO'
+const ESRI_ATTRIBUTION = 'Esri, HERE, Garmin, FAO, NOAA, USGS'
 
-function cartoStyle(variant: 'dark_all' | 'light_all', name: string): BasemapStyle {
+function esriGrayStyle(variant: 'Dark' | 'Light', name: string): BasemapStyle {
+  const base = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Base/MapServer/tile/{z}/{y}/{x}`
+  const labels = `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${variant}_Gray_Reference/MapServer/tile/{z}/{y}/{x}`
   return {
     version: 8,
     name,
     sources: {
-      carto: {
+      base: {
         type: 'raster',
-        tiles: (['a', 'b', 'c'] as const).map(
-          (s) => `https://${s}.basemaps.cartocdn.com/${variant}/{z}/{x}/{y}@2x.png`,
-        ),
+        tiles: [base],
         tileSize: 256,
-        maxzoom: 19,
-        attribution: CARTO_ATTRIBUTION,
+        maxzoom: 16,
+        attribution: ESRI_ATTRIBUTION,
+      },
+      labels: {
+        type: 'raster',
+        tiles: [labels],
+        tileSize: 256,
+        maxzoom: 16,
       },
     },
-    layers: [{ id: 'carto-base', type: 'raster', source: 'carto' }],
+    layers: [
+      { id: 'esri-gray-base', type: 'raster', source: 'base' },
+      { id: 'esri-gray-labels', type: 'raster', source: 'labels' },
+    ],
   }
 }
 
@@ -71,8 +83,8 @@ export const DEMO_TILES_STYLE: any = 'https://demotiles.maplibre.org/style.json'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const BASEMAPS: Record<BasemapName, any> = {
-  dark: cartoStyle('dark_all', 'oraculis-dark'),
-  light: cartoStyle('light_all', 'oraculis-light'),
+  dark: esriGrayStyle('Dark', 'oraculis-dark'),
+  light: esriGrayStyle('Light', 'oraculis-light'),
   satellite: SATELLITE_STYLE,
 }
 
